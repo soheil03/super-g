@@ -91,6 +91,32 @@ function plateTemplate(context) {
     return template;
 }
 
+// Tile art is shared by every plate that shows it (dock, grid, drawer,
+// folders, the overview's dash): a rebuilt icon used to decode its art again
+// inside paint, a stall on each first app grid page. Bounded, oldest out.
+const ART_CACHE_MAX = 400;
+const artCache = new Map();
+
+export function artTexture(context, key, load) {
+    if (artCache.has(key)) {
+        const known = artCache.get(key);
+        artCache.delete(key);
+        artCache.set(key, known);
+        return known;
+    }
+    const pixbuf = load();
+    // Remembered as null too: an icon that won't load isn't tried each frame.
+    const texture = pixbuf ? textureOf(context, pixbuf) : null;
+    artCache.set(key, texture);
+    if (artCache.size > ART_CACHE_MAX)
+        artCache.delete(artCache.keys().next().value);
+    return texture;
+}
+
+export function clearArt() {
+    artCache.clear();
+}
+
 function textureOf(context, pixbuf) {
     const px = pixbuf.get_has_alpha() ? pixbuf : pixbuf.add_alpha(false, 0, 0, 0);
     return Cogl.Texture2D.new_from_data(context, px.get_width(), px.get_height(),
@@ -164,10 +190,11 @@ class SuperGIconPlate extends St.Widget {
 
     // A tile's pixels, drawn by the plate in place of the icon. Null gives
     // the icon back.
-    setArt(load) {
+    setArt(load, key) {
         // A loader, not pixels: the pixbuf is dropped once the GPU has it
         // (some 80 tiles in the drawer kept twice their pixels in memory).
         this._art = load;
+        this._artKey = key;
         this._artPainter = null;
         this.icon.opacity = load ? 0 : 255;
         this.queue_redraw();
@@ -206,10 +233,10 @@ class SuperGIconPlate extends St.Widget {
             this._shadow = new ShadowPainter(t.shadow.copy());
         }
         if (this._art && !this._artPainter) {
-            const pixbuf = this._art();
-            if (pixbuf) {
+            const texture = artTexture(context, this._artKey, this._art);
+            if (texture) {
                 const pipeline = plateTemplate(context).art.copy();
-                pipeline.set_layer_texture(1, textureOf(context, pixbuf));
+                pipeline.set_layer_texture(1, texture);
                 this._artPainter = new Painter(pipeline);
             } else {
                 this._art = null;

@@ -12,8 +12,8 @@ import Shell from 'gi://Shell';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-import {AppGridLook} from '../lib/appGrid.js';
-import {IconPlate} from '../lib/iconPlate.js';
+import {AppGridLook, folderGeometry} from '../lib/appGrid.js';
+import {IconPlate, artTexture, clearArt} from '../lib/iconPlate.js';
 import {Module} from '../lib/module.js';
 
 // Corner radius as a part of the plate, and the corner's exponent: Apple's
@@ -32,6 +32,8 @@ const SHADOW = {
 // The tile's share of the icon box, as Apple's grid: an 824 px tile on a
 // 1024 px canvas. A plate filling the whole box crowded the dock and grids.
 const TILE_SHARE = 0.82;
+// The drawer's icon size (modules/drawer.js ICON), for warming its tile art.
+const WARM_DRAWER_ICON = 76;
 const SAMPLE = 48;
 const OPAQUE = 200;
 // Neutral plates, top and bottom of a faint vertical gradient, as Apple's
@@ -144,6 +146,11 @@ export default class IconsModule extends Module {
         this._grid.enable();
         for (const key of ['app-grid-icon-size', 'icon-shape'])
             this.connect(this.settings, `changed::${key}`, () => this.later('grid', 100, () => this._grid.apply()));
+        // A new icon theme draws new art and shapes.
+        this.connect(St.TextureCache.get_default(), 'icon-theme-changed', () => this.later('icons', 100, () => {
+            this._looks.clear();
+            this._refresh();
+        }));
         this._refresh();
         this._warmUp();
     }
@@ -154,11 +161,27 @@ export default class IconsModule extends Module {
     _warmUp() {
         const system = Shell.AppSystem.get_default();
         const ids = system.get_installed().map(info => info.get_id());
+        // Tile art too, at the sizes the app grid and the drawer draw it:
+        // decoding it in paint stalled the overview's first app grid page.
+        const grid = this._grid.iconSize;
+        const sizes = [grid, grid > 0 ? folderGeometry(grid, this.settings.get_string('icon-shape')).sub : 0,
+            WARM_DRAWER_ICON].filter(v => v > 0);
+        const context = global.stage.context?.get_backend?.()?.get_cogl_context?.();
+        const shape = SHAPES[this.settings.get_string('icon-shape')];
         this._warmId = GLib.idle_add(GLib.PRIORITY_LOW, () => {
             for (let i = 0; i < 3 && ids.length; i++) {
                 const app = system.lookup_app(ids.shift());
-                if (app)
-                    this._look(app, app.get_icon());
+                if (!app)
+                    continue;
+                const gicon = app.get_icon();
+                const look = this._look(app, gicon);
+                if (!context || !shape || !gicon || !look.tile)
+                    continue;
+                const {fill} = this._plateLook(look, shape);
+                for (const size of sizes) {
+                    const {px, key} = this._artSize(gicon, Math.round(size * TILE_SHARE) * fill);
+                    artTexture(context, key, () => this._art(gicon, px));
+                }
             }
             if (ids.length)
                 return GLib.SOURCE_CONTINUE;
@@ -224,11 +247,16 @@ export default class IconsModule extends Module {
             spec: lightPlate ? 0.6 : 0.3, hair: lightPlate ? 0.1 : 0.0};
     }
 
+    // Pixels a tile's art is loaded at, and the key it is shared under.
+    _artSize(gicon, size) {
+        const scale = St.ThemeContext.get_for_stage(global.stage).scale_factor;
+        const px = Math.min(512, Math.ceil(size * scale * 1.5));
+        return {px, key: `${gicon.to_string()}@${px}`};
+    }
+
     // A tile's pixels at the size they are drawn, or null (the icon then shows).
-    _art(gicon, size) {
+    _art(gicon, px) {
         try {
-            const scale = St.ThemeContext.get_for_stage(global.stage).scale_factor;
-            const px = Math.min(512, Math.ceil(size * scale * 1.5));
             const pixbuf = this._theme.lookup_by_gicon(gicon, px, 0)?.load_icon();
             if (!pixbuf)
                 return null;
@@ -263,8 +291,10 @@ export default class IconsModule extends Module {
                 return;
             shown = w;
             icon.icon_size = Math.round(w * Math.min(look.fill, 1));
-            if (look.tile)
-                plate.setArt(() => this._art(gicon, w * look.fill));
+            if (look.tile) {
+                const {px, key} = this._artSize(gicon, w * look.fill);
+                plate.setArt(() => this._art(gicon, px), key);
+            }
         };
         fit();
         plate.connect('notify::width', fit);
@@ -286,6 +316,7 @@ export default class IconsModule extends Module {
 
     // Icons already built keep their old look: rebuild the ones we can reach.
     _refresh() {
+        clearArt();
         const dock = this.ext._active?.get('dock');
         for (const d of dock?.instance?.dockManager?._allDocks ?? []) {
             for (const item of d.dash?._box?.get_children() ?? []) {

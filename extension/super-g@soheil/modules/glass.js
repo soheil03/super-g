@@ -252,6 +252,10 @@ export default class GlassModule extends Module {
         this.connect(uiGroup, 'child-added', (_g, actor) => ensureLabel(actor));
         this.connect(Main.overview, 'showing', () => this._overviewIn());
         this.connect(Main.overview, 'hidden', () => this._overviewOut());
+        this.connect(Main.layoutManager, 'monitors-changed', () => {
+            if (!Main.overview.visible)
+                this._dropOverview();
+        });
 
         const syncFullscreen = () => this._syncPanelGlass();
         this.connect(global.display, 'in-fullscreen-changed', syncFullscreen);
@@ -337,7 +341,7 @@ export default class GlassModule extends Module {
         this._dropLauncherGlass?.();
         this._islands.forEach(glass => glass.destroy());
         this._islands = [];
-        this._overviewOut(true);
+        this._dropOverview();
         untrackPaintingView();
     }
 
@@ -360,7 +364,12 @@ export default class GlassModule extends Module {
         }
         const folders = [...this._folders.values()];
         const all = [this._panelGlass, this._launcherGlass, ...this._islands, ...folders.map(f => f.glass), ...[...this._menus.values()].map(e => e.glass),
-            ...this._docks.values(), ...this._surfaces.values(), ...(this._overview ?? [])];
+            ...this._docks.values(), ...this._surfaces.values()];
+        // Its own blend of the style: rebuilt, or once the overview closes.
+        if (Main.overview.visible)
+            this._overviewStale = !!this._overview;
+        else
+            this._dropOverview();
         for (const glass of all.filter(Boolean))
             glass.setStyle(this._light.has(glass) ? this._styleLight : this._style);
         for (const folder of folders)
@@ -721,28 +730,50 @@ export default class GlassModule extends Module {
 
     /* ------------------------------------------------------- overview -- */
 
+    // Kept between visits: building it at each one (a wallpaper copy, a radius
+    // 60 blur, full-monitor buffers) landed on the first frame of every
+    // overview gesture. Hidden with the overview group, it costs nothing.
     _overviewIn() {
-        if (this._overview || !this.settings.get_boolean('glass-overview'))
+        if (!this.settings.get_boolean('glass-overview')) {
+            this._dropOverview();
             return;
-        const style = {...this._style, rim: 0, outline: 0, grain: 0.008, blur: Math.max(this._style.blur, 60)};
-        this._overview = Main.layoutManager.monitors.map(m => {
-            const glass = new GlassLayer({style, radius: 0, smoothing: 0, live: false});
-            glass.set_position(m.x, m.y);
-            glass.set_size(m.width, m.height);
+        }
+        if (!this._overview) {
+            const style = {...this._style, rim: 0, outline: 0, grain: 0.008, blur: Math.max(this._style.blur, 60)};
+            this._overview = Main.layoutManager.monitors.map(m => {
+                const glass = new GlassLayer({style, radius: 0, smoothing: 0, live: false});
+                glass.set_position(m.x, m.y);
+                glass.set_size(m.width, m.height);
+                Main.layoutManager.overviewGroup.insert_child_at_index(glass, 0);
+                return glass;
+            });
+        }
+        for (const glass of this._overview) {
+            glass.remove_transition('opacity');
             glass.opacity = 0;
-            Main.layoutManager.overviewGroup.insert_child_at_index(glass, 0);
             glass.ease({opacity: 255, duration: 250});
-            return glass;
-        });
+        }
     }
 
-    _overviewOut(now = false) {
-        for (const glass of this._overview ?? []) {
-            if (now)
-                glass.destroy();
-            else
-                glass.ease({opacity: 0, duration: 200, onComplete: () => glass.destroy()});
+    // On 'hidden' the group is already off screen: a fade there would freeze
+    // half way (a timeline stops with its actor off every monitor).
+    _overviewOut() {
+        if (this._overviewStale) {
+            this._overviewStale = false;
+            this._dropOverview();
+            return;
         }
+        for (const glass of this._overview ?? []) {
+            glass.remove_transition('opacity');
+            glass.opacity = 0;
+        }
+    }
+
+    // Its style and monitors are fixed at build: a change builds it again
+    // at the next visit.
+    _dropOverview() {
+        for (const glass of this._overview ?? [])
+            glass.destroy();
         this._overview = null;
     }
 }

@@ -28,6 +28,16 @@ const PLATED = 'super-g-plated';
 
 const appDisplay = () => Main.overview?._overview?.controls?._appDisplay ?? null;
 
+// A folder plate at an app icon's size, and its previews' size.
+export function folderGeometry(size, shape) {
+    // Unshaped app icons fill their box; so does the folder then.
+    const plate = Math.round(size * (shape === 'off' ? 1 : PLATE_SHARE));
+    const pad = Math.round(plate * PLATE_PAD);
+    const gap = Math.max(1, Math.round(plate * PLATE_GAP));
+    const sub = Math.floor((plate - 2 * pad - (PREVIEWS - 1) * gap) / PREVIEWS);
+    return {plate, pad, gap, sub};
+}
+
 export class AppGridLook {
     constructor(settings) {
         this._settings = settings;
@@ -203,11 +213,7 @@ export class AppGridLook {
     _folderIcon(view, size, folderIcon) {
         folderIcon?.add_style_class_name(PLATED);
         const shape = this._settings.get_string('icon-shape');
-        // Unshaped app icons fill their box; so does the folder then.
-        const plate = Math.round(size * (shape === 'off' ? 1 : PLATE_SHARE));
-        const pad = Math.round(plate * PLATE_PAD);
-        const gap = Math.max(1, Math.round(plate * PLATE_GAP));
-        const sub = Math.floor((plate - 2 * pad - (PREVIEWS - 1) * gap) / PREVIEWS);
+        const {plate, pad, gap, sub} = folderGeometry(size, shape);
         const layout = new Clutter.GridLayout({row_spacing: gap, column_spacing: gap});
         const inner = new St.Widget({
             style_class: 'super-g-folder-plate',

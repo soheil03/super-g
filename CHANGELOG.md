@@ -2,6 +2,13 @@
 
 Tested versions are in [docs/UPGRADING.md](docs/UPGRADING.md).
 
+## 1.17.5 - 2026-12-09
+
+### Fixed
+- Opening the overview with a touchpad gesture could stutter. The overview's blurred wallpaper was built again at every visit (a wallpaper copy, a strong blur and full-screen buffers, all on the gesture's first frame); it is now built once and kept, rebuilt only when the palette, style or monitors change.
+- The first app grid page no longer stalls while icons load: app tile art was decoded inside paint, once per icon and per place it appears. It is now shared between the dock, app grid, folders and drawer, and prepared while the shell is idle at the sizes the app grid, its folders and the drawer use.
+- Changing the icon theme now redraws icon plates with the new theme's art.
+
 ## 1.17.4 - 2026-12-09
 
 ### Fixed
