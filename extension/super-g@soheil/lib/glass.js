@@ -913,6 +913,8 @@ class SuperGGlassLayer extends St.Widget {
     // small moving on the surface (a spinner, a hover) asks for this every frame,
     // and redoing the whole blur that often is the most expensive thing glass does.
     queueFullRedraw() {
+        if (this._gone)
+            return;
         if (this._redrawId)
             return;
         const run = () => {
@@ -931,6 +933,8 @@ class SuperGGlassLayer extends St.Widget {
     // room: how far it will grow, for that one copy. Without it, the last copy
     // is good enough (a surface about to shrink or leave).
     holdFor(ms, room = null) {
+        if (this._gone)
+            return;
         if (!this._liveEffect)
             return;
         this.holding = true;
@@ -955,6 +959,8 @@ class SuperGGlassLayer extends St.Widget {
     // magnification, per frame). `room` is the most it will take: the copy of
     // what's behind keeps that size, so its textures are made only once.
     setRoom(room) {
+        if (this._gone)
+            return;
         this.room = {...NO_ROOM, ...room};
         this.stretch = {...NO_ROOM};
         this._stale = true;
@@ -963,12 +969,16 @@ class SuperGGlassLayer extends St.Widget {
     }
 
     setStretch(stretch) {
+        if (this._gone)
+            return;
         this.stretch = {...NO_ROOM, ...stretch};
         this._stale = true;
         this._sync();
     }
 
     setStyle(style) {
+        if (this._gone)
+            return;
         this._style = style;
         if (this._blur)
             this._blur.radius = style.blur;
@@ -977,6 +987,9 @@ class SuperGGlassLayer extends St.Widget {
     }
 
     _teardown() {
+        // Owners can keep a destroyed layer in their maps for a while; calls
+        // on it would read a disposed actor.
+        this._gone = true;
         unfollow(this);
         if (this._redrawId)
             GLib.source_remove(this._redrawId);
@@ -1029,6 +1042,8 @@ class SuperGGlassLayer extends St.Widget {
     // Runs before every redraw, for every layer: it stays out of the way unless
     // something really moved.
     _sync() {
+        if (this._gone)
+            return;
         if (this._track) {
             const t = this._track;
             if (t.update && !t.update())

@@ -91,6 +91,10 @@ export class PromptStyling {
         entry._wackColor = color;
         if (entry._wackOriginalStyle === undefined) {
             entry._wackOriginalStyle = entry.get_style() ?? '';
+            if (!entry._wackWatched) {
+                entry._wackWatched = true;
+                entry.connect('destroy', () => (entry._wackGone = true));
+            }
 
             entry.connectObject(
                 'notify::has-focus', () => this._updatePromptEntryStyle(entry),

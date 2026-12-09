@@ -422,6 +422,19 @@ if '_wackGone' not in s:
                     if (global.stage)
                         global.stage.disconnectObject(entry);""")
     open(p, 'w').write(s)
+# connectObject's own destroy handler disconnects the one above before it runs,
+# so the flag never got set: a plain handler does.
+s = open(p).read()
+if '_wackWatched' not in s:
+    old = """            entry._wackOriginalStyle = entry.get_style() ?? '';
+"""
+    assert s.count(old) == 1, 'lock prompt style hook changed upstream'
+    s = s.replace(old, old + """            if (!entry._wackWatched) {
+                entry._wackWatched = true;
+                entry.connect('destroy', () => (entry._wackGone = true));
+            }
+""")
+    open(p, 'w').write(s)
 p = root + '/notificationManager.js'
 s = open(p).read()
 if 'cardGone' not in s:
@@ -891,4 +904,38 @@ if old in s:
 else:
     assert 'const SECTION_LABEL_OPACITY = 255;' in s, 'windowTiling changed upstream'
 print('tiling labels patched')
+PY
+
+# Window title: cleanup lived in a destroy() override, which a destroy from C
+# (the panel taking its children down) skips, leaving the focus handler
+# writing to disposed labels. The destroy signal always runs.
+python3 -I - "$v/windows/apps/windowTitle.js" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p).read()
+if '_onTitleDestroy' not in s:
+    anchor = """        this._overviewHidingId = Main.overview.connect('hiding', () => {
+            this._stopHoverTracking();
+            this._setHoverWindow(null);
+        });
+"""
+    assert s.count(anchor) == 1, 'window title constructor changed upstream'
+    s = s.replace(anchor, anchor + """        this.connect('destroy', () => this._onTitleDestroy());
+""")
+    old = """    destroy() {
+        this._stopHoverTracking();
+"""
+    assert s.count(old) == 1, 'window title destroy changed upstream'
+    s = s.replace(old, """    _onTitleDestroy() {
+        this._stopHoverTracking();
+""")
+    old = """            this._focusWindow.disconnect(this._titleSignal);
+        super.destroy();
+    }"""
+    assert s.count(old) == 1, 'window title destroy end changed upstream'
+    s = s.replace(old, """            this._focusWindow.disconnect(this._titleSignal);
+        this._focusWindow = null;
+    }""")
+    open(p, 'w').write(s)
+    print('window title destroy patched')
 PY

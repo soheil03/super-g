@@ -418,12 +418,15 @@ ${rule('.osd-window', 'border-radius: 999px;')}`;
 // Adaptive tone: the shell is dark, and a surface over a bright backdrop turns
 // light glass (modules/glass.js marks its parent). Only colour rules repeat.
 export const LIGHT_CLASS = 'super-g-light';
+// Surfaces whose parent isn't an St widget carry the class themselves.
+const OWN_LIGHT = ['.osd-window'];
 function lightRules(tokens, opts, rule) {
     const c = resolve(tokens, opts, false);
     const light = (sel, body) => /color|shadow/.test(body)
         ? rule(sel.split(',').map(s => `.${LIGHT_CLASS} ${s.trim()}`).join(', '), body) : '';
     return `/* Light glass. */
 ${light(SURFACES.join(', '), `color: ${c.fg};`)}
+${rule(OWN_LIGHT.map(s => `${s}.${LIGHT_CLASS}`).join(', '), `color: ${c.fg};`)}
 ${popupRules(c, false, opts, light)}`;
 }
 

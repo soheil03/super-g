@@ -3,7 +3,7 @@
 // Then read <sandbox>/shots/eval.txt, and <sandbox>/shell.log for: already disposed,
 // TypeError, Unhandled promise, add_child: assertion, isnan, no handler with id.
 // Every module off and on, the dock rebuilt, off and on, a folder and a dialog open
-// through a glass restart, the launcher's surface, a quick window, a lock cycle.
+// through a glass restart, the launcher's surface, a quick window, an OSD, a lock cycle.
 const ext = Main.extensionManager.lookup("super-g@soheil").stateObj;
 const s = ext._settings; const out = {};
 const settle = async (ms = 700) => { await ext._queue; await wait(ms); await ext._queue; };
@@ -118,6 +118,10 @@ if (editor) {
   editor.get_windows().forEach(w => w.delete(global.get_current_time())); await wait(800);
   out.quickWindow = true;
 }
+// An OSD's window is a plain actor: toning its glass used to switch glass off.
+Main.osdWindowManager.showAll(new imports.gi.Gio.ThemedIcon({name: "display-brightness-symbolic"}), null, 0.5);
+await settle(600);
+out.glassAfterOsd = ext._active.has("glass");
 out.broken = s.get_strv("broken-modules");
 out.beforeLock = a11y.visible;
 Main.screenShield.lock(false); await wait(2500);

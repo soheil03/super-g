@@ -2,6 +2,16 @@
 
 Tested versions are in [docs/UPGRADING.md](docs/UPGRADING.md).
 
+## 1.17.4 - 2026-12-09
+
+### Fixed
+- Glass could vanish everywhere, the dock included, until the next login: showing an on-screen indicator (brightness or volume keys, a display change) crashed the glass module, which then switched itself off. OSDs now take light or dark glass like other surfaces.
+- Restyling glass (a palette or colour scheme change) no longer touches glass that was already destroyed, and a surface whose glass was taken down by its owner gets glass again next time.
+- The lock screen's password field and the window title in the top bar no longer keep working on themselves after they're gone (warnings in the journal at each unlock and focus change).
+
+### Changed
+- The app drawer opens faster: its tiles and icons are built while the shell is idle after start-up and after each unlock, instead of on the first open. Sections and app lookups are cached per app list.
+
 ## 1.17.3 - 2026-11-25
 
 ### Fixed

@@ -58,6 +58,11 @@ const COAST_MS = 320;
 const TOUCH_SLOP = 10;
 // How long the Super key keeps a hidden dock out.
 const SUPER_DOCK_MS = 2500;
+// Tiles built per idle callback, and how long after start-up the first one runs.
+const WARM_BATCH = 6;
+const WARM_DELAY_MS = 3000;
+const WARM_SETTLE_MS = 1000;
+const WARM_OFFSCREEN = 20000;
 // As GNOME's app icons, so a quick touch swipe still scrolls.
 const DRAG_HOLD_MS = 200;
 const SUPER_POLL_MS = 80;
@@ -96,6 +101,7 @@ export default class DrawerModule extends Module {
                 this._renderChips();
                 this._render();
             }
+            this.later('warm-tiles', WARM_DELAY_MS, () => this._warmTiles());
         });
         this._newApps = holdNewApps(this.settings);
         this._unsubscribeNew = this._newApps.subscribe(() => this._rerenderOpen());
@@ -103,6 +109,9 @@ export default class DrawerModule extends Module {
         this.connect(this.settings, 'changed::drawer-pinned', () => this._rerenderOpen());
         this._acceptTilesOnDocks();
         this._hookDocks();
+        this.later('warm-tiles', WARM_DELAY_MS, () => this._warmTiles());
+        for (const key of ['app-drawer-columns', 'app-drawer-style'])
+            this.connect(this.settings, `changed::${key}`, () => this.later('warm-tiles', WARM_DELAY_MS, () => this._warmTiles()));
         this._superId = global.display.connect('overlay-key', () => this.guard(() => this._onSuper()));
         for (const key of ['super-key-action', 'super-double-action', 'super-hold-action'])
             this.connect(this.settings, `changed::${key}`, () => this._syncSuper());
@@ -280,6 +289,7 @@ export default class DrawerModule extends Module {
 
     disable() {
         this.cleanup();
+        this._stopWarming();
         this.close(true);
         this._afterDrag?.();
         Dash.Dash.getAppFromSource = this._appFromSource;
@@ -421,8 +431,20 @@ ${D} .drawer-empty { color: ${withAlpha(c.fg, 0.72)}; font-size: 11pt; padding: 
                 .map(info => system.lookup_app(info.get_id()))
                 .filter(Boolean)
                 .sort((a, b) => a.get_name().localeCompare(b.get_name()));
+            // Sections and membership are asked for on every render.
+            this._bySection = new Map();
+            for (const app of this._apps) {
+                const name = sectionOf(app);
+                this._bySection.set(name, [...this._bySection.get(name) ?? [], app]);
+            }
+            this._appSet = new Set(this._apps);
         }
         return this._apps;
+    }
+
+    _inSection(name) {
+        this._allApps();
+        return this._bySection.get(name) ?? [];
     }
 
     _search(query) {
@@ -433,6 +455,59 @@ ${D} .drawer-empty { color: ${withAlpha(c.fg, 0.72)}; font-size: 11pt; padding: 
     }
 
     /* ---------------------------------------------------------- open -- */
+
+    _geometry(monitor) {
+        const fullscreen = this._style() === 'fullscreen';
+        const columns = fullscreen ? 9 : this.settings.get_int('app-drawer-columns');
+        const width = fullscreen ? Math.min(monitor.width - 160, 1280) : Math.min(columns * SLOT + 44, monitor.width - 48);
+        const height = fullscreen ? monitor.height - 160 : Math.min(Math.round(monitor.height * 0.62), 620);
+        return {columns, width, height, slot: Math.floor((width - 44) / columns)};
+    }
+
+    // Building every tile on the first open was most of its lag, and the
+    // module restarts with each unlock: build them while the shell idles.
+    _warmTiles() {
+        this._stopWarming();
+        if (this._open)
+            return;
+        const monitor = Main.layoutManager.primaryMonitor;
+        if (!monitor)
+            return;
+        this._slot = this._geometry(monitor).slot;
+        const queue = [...this._allApps()];
+        // Icons load when a tile first maps: map them once, unseen, so the
+        // texture cache has them before the drawer does.
+        this._warmBin = new St.Widget({opacity: 0, x: -WARM_OFFSCREEN, y: -WARM_OFFSCREEN});
+        Main.layoutManager.uiGroup.add_child(this._warmBin);
+        this._warmId = GLib.idle_add(GLib.PRIORITY_LOW, () => this.guard(() => {
+            // An open drawer builds what it shows, at its own monitor's size.
+            if (this._open) {
+                this._stopWarming();
+                return GLib.SOURCE_REMOVE;
+            }
+            for (const app of queue.splice(0, WARM_BATCH)) {
+                const tile = this._tile(app);
+                if (!tile.get_parent())
+                    this._warmBin.add_child(tile);
+            }
+            if (queue.length)
+                return GLib.SOURCE_CONTINUE;
+            this._warmId = 0;
+            this.later('warm-done', WARM_SETTLE_MS, () => this._stopWarming());
+            return GLib.SOURCE_REMOVE;
+        }) ?? GLib.SOURCE_REMOVE);
+    }
+
+    _stopWarming() {
+        if (this._warmId)
+            GLib.source_remove(this._warmId);
+        this._warmId = 0;
+        // The tiles stay cached; only the holder goes.
+        for (const tile of this._warmBin?.get_children() ?? [])
+            this._warmBin.remove_child(tile);
+        this._warmBin?.destroy();
+        this._warmBin = null;
+    }
 
     open(dock, button) {
         if (this._open)
@@ -448,9 +523,7 @@ ${D} .drawer-empty { color: ${withAlpha(c.fg, 0.72)}; font-size: 11pt; padding: 
         root.connect('captured-event', (_a, event) => this._onCaptured(event));
         Main.layoutManager.uiGroup.add_child(root);
 
-        const columns = fullscreen ? 9 : this.settings.get_int('app-drawer-columns');
-        const width = fullscreen ? Math.min(monitor.width - 160, 1280) : Math.min(columns * SLOT + 44, monitor.width - 48);
-        const height = fullscreen ? monitor.height - 160 : Math.min(Math.round(monitor.height * 0.62), 620);
+        const {columns, width, height, slot} = this._geometry(monitor);
 
         const drawer = new St.Widget({style_class: 'super-g-drawer', layout_manager: new Clutter.BinLayout(),
             width, height, reactive: true});
@@ -484,7 +557,7 @@ ${D} .drawer-empty { color: ${withAlpha(c.fg, 0.72)}; font-size: 11pt; padding: 
         content.add_child(this._scroll);
 
         this._columns = columns;
-        this._slot = Math.floor((width - 44) / columns);
+        this._slot = slot;
         this._section = 'All';
         this._renderChips();
         this._render();
@@ -876,7 +949,8 @@ ${D} .drawer-empty { color: ${withAlpha(c.fg, 0.72)}; font-size: 11pt; padding: 
 
     _renderChips() {
         this._chips.destroy_all_children();
-        const present = new Set(this._allApps().map(sectionOf));
+        this._allApps();
+        const present = new Set(this._bySection.keys());
         const names = ['All', ...SECTIONS.map(s => s[0]).filter(n => present.has(n)), ...(present.has(OTHER) ? [OTHER] : [])];
         for (const name of names) {
             const chip = new St.Button({label: name, style_class: 'drawer-chip', toggle_mode: true,
@@ -1018,19 +1092,19 @@ ${D} .drawer-empty { color: ${withAlpha(c.fg, 0.72)}; font-size: 11pt; padding: 
             const byId = new Map(all.map(app => [app.get_id(), app]));
             add('Pinned', this._pinned().map(id => byId.get(id)).filter(Boolean), 'pinned');
             if (this.settings.get_boolean('drawer-new-apps'))
-                add('New', this._newApps.apps().filter(app => all.includes(app)), 'new');
+                add('New', this._newApps.apps().filter(app => this._appSet.has(app)), 'new');
             if (this.settings.get_boolean('app-drawer-suggestions')) {
                 const used = Shell.AppUsage.get_default().get_most_used()
-                    .filter(app => all.includes(app)).slice(0, this._columns);
+                    .filter(app => this._appSet.has(app)).slice(0, this._columns);
                 if (used.length) {
                     add('', used, 'used');
                     this._body.add_child(new St.Widget({style_class: 'drawer-rule'}));
                 }
             }
             for (const name of [...SECTIONS.map(s => s[0]), OTHER])
-                add(name, all.filter(app => sectionOf(app) === name));
+                add(name, this._inSection(name));
         } else {
-            add(this._section, all.filter(app => sectionOf(app) === this._section));
+            add(this._section, this._inSection(this._section));
         }
         this._scrollTimeline?.stop();
         this._scrollTarget = null;

@@ -214,7 +214,7 @@ export default class GlassModule extends Module {
             // Where the banner really lands (a corner, by GNOME's setting) is
             // known once it's laid out.
             this.later('banner-tone', BANNER_SETTLE_MS, () => {
-                if (banner.has_allocation() && this._surfaces.has(banner))
+                if (this._surfaces.has(banner) && banner.has_allocation())
                     this._toneSurface(banner, Main.messageTray._bannerBin);
             });
         }));
@@ -527,7 +527,9 @@ export default class GlassModule extends Module {
     }
 
     _syncHolder(holder) {
-        if (this._goneHolders.has(holder))
+        // Only St widgets carry style classes; a plain actor would throw, and
+        // a throw here switches glass off until the next login.
+        if (!(holder instanceof St.Widget) || this._goneHolders.has(holder))
             return;
         if (!this._watchedHolders.has(holder)) {
             this._watchedHolders.add(holder);
@@ -564,6 +566,10 @@ export default class GlassModule extends Module {
     // Where a surface shows: where it last was, or centred on its monitor.
     _toneSurface(surface, holder = surface?.get_parent()) {
         const glass = surface && this._surfaces.get(surface);
+        // The OSD's window is a plain Clutter.Actor, which also cuts St's
+        // ancestor chain: the class goes on the surface (themeGen's OWN_LIGHT).
+        if (holder && !(holder instanceof St.Widget))
+            holder = surface;
         if (!glass || !holder)
             return;
         let [x, y] = surface.get_transformed_position();
@@ -595,6 +601,11 @@ export default class GlassModule extends Module {
             this._surfaces.delete(surface);
             glass.destroy();
         }, glass);
+        // Its owner can take the glass down first; the surface may come back.
+        glass.connect('destroy', () => {
+            if (this._surfaces.get(surface) === glass)
+                this._surfaces.delete(surface);
+        });
     }
 
     // For owners that place their children by hand: the glass sits just below
@@ -644,6 +655,11 @@ export default class GlassModule extends Module {
         content.add_style_class_name('super-g-glassed');
         this._menus.set(box, entry);
         box.connectObject('destroy', () => this._menus.delete(box), entry.glass);
+        // The glass can go first, with a menu whose bin was rebuilt.
+        entry.glass.connect('destroy', () => {
+            if (this._menus.get(box) === entry)
+                this._menus.delete(box);
+        });
     }
 
     // For what resizes a menu from outside, like a quick settings submenu.

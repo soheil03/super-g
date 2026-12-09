@@ -150,3 +150,7 @@ Read this first; it replaces re-exploring the code. Deeper detail: docs/ARCHITEC
 
 - Glass output takes the actor's paint opacity (`fade_out` uniform, unset = shown): the snippet writes its colour itself, so a fading BoxPointer showed full glass under faint content.
 - App grid (`lib/appGrid.js`, run by the icons module): `fixedIconSize` on GNOME's IconGridLayout (reset `_pageWidth`, `adaptToSize` caches the page size), folder icons from `FolderView.createFolderIcon` at the app plate's size (labels misalign otherwise; St CSS width excludes padding), folder dialog sized per popup with `_fixedRows` set to the rows needed. Blur behind an open folder is a `Shell.BlurEffect` on `_appDisplay` (glass module `_blurGrid`), removed at radius 0.
+
+- OsdWindow is a plain Clutter.Actor: it has no style classes and cuts St's ancestor chain, so tone classes go on the OSD box itself (`OWN_LIGHT` in themeGen). Any `holder` given to `_syncHolder` must be an St.Widget; a throw there killed glass on every brightness key.
+- `connectObject(..., 'destroy', fn)` on the same object: its tracker disconnects `fn` before it runs. Use a plain `connect('destroy')` for "gone" flags. JS `destroy()` overrides don't run when C destroys the actor; clean up on the signal (window title fixup).
+- Drawer tiles are warmed at idle (`_warmTiles`) and mapped once offscreen: the first open's cost was icon loading at map, not building. Measure opens with `open()` time plus before-paint gap.

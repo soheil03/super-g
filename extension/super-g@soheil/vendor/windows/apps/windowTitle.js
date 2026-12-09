@@ -119,6 +119,7 @@ class WindowTitleIndicator extends PanelMenu.Button {
             this._stopHoverTracking();
             this._setHoverWindow(null);
         });
+        this.connect('destroy', () => this._onTitleDestroy());
 
         this._onFocusedWindowChanged();
 
@@ -411,7 +412,7 @@ class WindowTitleIndicator extends PanelMenu.Button {
         this._menu._arrowAlignment = alignment;
     }
 
-    destroy() {
+    _onTitleDestroy() {
         this._stopHoverTracking();
 
         if (this._syncMenuIdleId) {
@@ -435,7 +436,7 @@ class WindowTitleIndicator extends PanelMenu.Button {
         global.display.disconnect(this._focusWindowSignal);
         if (this._focusWindow)
             this._focusWindow.disconnect(this._titleSignal);
-        super.destroy();
+        this._focusWindow = null;
     }
 });
 
