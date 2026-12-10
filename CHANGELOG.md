@@ -2,6 +2,16 @@
 
 Tested versions are in [docs/UPGRADING.md](docs/UPGRADING.md).
 
+## 1.18.0 - 2026-12-10
+
+### Added
+- Ubuntu 26.10 / GNOME 51 support. On GNOME 51 Super G failed to load at all. GNOME removed `Shell.GLSLEffect`, and the glass, drawer and window corners were built on it. They now run through a small bridge (`lib/glslEffect.js`) onto `Clutter.ShaderEffect`, which keeps GNOME 50 working as before.
+
+### Fixed
+- GNOME 51: the launcher no longer crashes at start, and a vertical dock or vertical window previews no longer lay out sideways. GNOME 51 removed `St.BoxLayout`'s `vertical` property; Super G maps it back to `orientation` while it runs.
+- GNOME 51: hot corner colour effects (invert, channel mix, colour-blind filters) run as Cogl snippets, since whole-program shaders are gone.
+- GNOME 51: the lock screen no longer fails. It asked for a backend that GNOME 51 dropped, and a leftover `gi://Blur` library built for GNOME 50 broke its notification blur; it falls back to the shell's own blur.
+
 ## 1.17.5 - 2026-12-09
 
 ### Fixed

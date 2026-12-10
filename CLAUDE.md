@@ -129,6 +129,8 @@ Read this first; it replaces re-exploring the code. Deeper detail: docs/ARCHITEC
 - docs/LIQUID_GLASS.md holds Apple's glass model as recovered from QuartzCore (band remap, 20/60 pt bevel, bleed, glint, 27's dark contour), the recipe and our 13 gaps. Read it before touching the glass shader; earlier passes tuned constants on our own model and kept missing.
 - Stacked notifications (quick settings, calendar) are translucent: `lib/notificationStack.js` clips each stacked card to the strip that peeks out below the card over it (GNOME paints them whole and relied on opaque cards). Banners get glass with `thicken` 0.4.
 
+- GNOME 51: shader effects subclass `GLSLEffect` from `lib/glslEffect.js` and implement `buildPipeline()`, never `vfunc_build_pipeline` (a vfunc missing from the parent throws at class registration and takes the whole extension down). `lib/compat.js` maps `St.BoxLayout.vertical` to `orientation` for vendored code. A stray `/usr/lib/.../Blur-1.0.typelib` from an older build throws on use: guard optional typelibs with try.
+
 ## Conventions
 - Comments explain why, not what. Match the existing terse style. GPL-3.0 headers on our files.
 - Every user-facing choice becomes a setting (user's rule). Show options before building visual pieces.

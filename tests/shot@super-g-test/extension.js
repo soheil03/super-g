@@ -76,7 +76,7 @@ function shot(path) {
 // A real pointer: its events reach the stage only on a frame, and an idle
 // headless stage draws none, so this keeps frames coming until stop().
 function makePointer() {
-    const device = Clutter.get_default_backend().get_default_seat()
+    const device = (Clutter.get_default_backend?.() ?? global.stage.context.get_backend()).get_default_seat()
         .create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
     // A pixel's worth of damage, not a stage redraw: real frames are partial,
     // and many bugs (culling, stale regions) only exist there.

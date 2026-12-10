@@ -62,7 +62,7 @@ export class CupertinoPromptManager {
         this._extension._updateLockscreenMessage();
 
         if (!this.seat) {
-            const backend = this._extension.get_context ? this._extension.get_context().get_backend() : Clutter.get_default_backend();
+            const backend = global.stage.context.get_backend();
             this.seat = backend.get_default_seat();
             this.seat.connectObject('notify::touch-mode', () => this.syncCupertinoHint(), this);
         }

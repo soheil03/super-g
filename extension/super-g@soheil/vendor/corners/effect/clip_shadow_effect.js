@@ -6,11 +6,11 @@
  */
 import Cogl from 'gi://Cogl';
 import GObject from 'gi://GObject';
-import Shell from 'gi://Shell';
+import { GLSLEffect } from '../../../lib/glslEffect.js';
 import { readShader } from '../utils/file.js';
 const [declarations, code] = await readShader(import.meta.url, 'shader/clip_shadow.frag');
-export const ClipShadowEffect = GObject.registerClass({}, class extends Shell.GLSLEffect {
-    vfunc_build_pipeline() {
+export const ClipShadowEffect = GObject.registerClass({}, class extends GLSLEffect {
+    buildPipeline() {
         this.add_glsl_snippet(Cogl.SnippetHook.FRAGMENT, declarations, code, false);
     }
 });

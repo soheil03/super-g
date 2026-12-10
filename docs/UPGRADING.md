@@ -8,13 +8,14 @@ Add a row each time, and copy the newest one into the README.
 
 | Super G | Ubuntu | GNOME Shell | Mutter | GTK 4 | libadwaita | Session | How it was tested |
 |---|---|---|---|---|---|---|---|
+| 1.18.0 | 26.10 | 51.0 | 51.0 | 4.24.1 | 1.10.0 | Wayland, 100% scale | Headless shell with a copy of the real settings, light and dark: `tests/integration.js` (every module off and on, lock cycle), standalone `lock-cycle`, hot corner colour effects rendered. Real-desktop check still to do |
 | 1.3.1 | 26.04.1 LTS | 50.1 | 50.1 | 4.22.4 | 1.9.1 | Wayland, 100% scale | Headless shell with a copy of the real settings: `tests/integration.js`, plus checks for each fix (magnification settings, a dock rebuilt mid-wave, adaptive bar toggles, Enter in an empty drawer search, an engine failing to stop). Real-desktop check still to do |
 | 1.3.0 | 26.04.1 LTS | 50.1 | 50.1 | 4.22.4 | 1.9.1 | Wayland, 100% scale | Headless shell with a copy of the real settings: `tests/integration.js`, both minimize modes from login and switched live, minimize targets read against the icons. Real-desktop check still to do |
 | 1.2.9 | 26.04.1 LTS | 50.1 | 50.1 | 4.22.4 | 1.9.1 | Wayland, 100% scale | Headless shell with a copy of the real settings: `tests/integration.js`, real pointer, keyboard and touch input for dock and drawer drags, search keys, and a real full-screen window. Real-desktop check still to do |
 | 1.2.8 | 26.04.1 LTS | 50.1 | 50.1 | 4.22.4 | 1.9.1 | Wayland, 133% scale, Xwayland on | Headless shell with a copy of the real settings: `tests/integration.js`, simulated module crashes. Real-desktop check still to do |
 | 1.1.0 | 26.04.1 LTS | 50.1 | 50.1 | 4.22.4 | 1.9.1 | Wayland, 133% scale, Xwayland on | Headless shell at 100% scale, real keyboard and pointer input. Real-desktop check still to do |
 
-`shell-version` in `metadata.json` also lists 51. That is a declaration, not a test. On 51 `Shell.GLSLEffect` is gone, so glass, the drawer and window corners stay off until ported to `Clutter.ShaderEffect` (`vfunc_get_static_snippet`, uniforms set by name).
+GNOME 51 removed `Shell.GLSLEffect` (now `Clutter.ShaderEffect` with `vfunc_get_static_snippet`, uniforms by name), `St.BoxLayout.vertical` (now `orientation`), `Clutter.get_default_backend()` (now `global.stage.context.get_backend()`) and whole-program `get_static_shader_source`. `lib/glslEffect.js` and `lib/compat.js` bridge the first two; the vendored engines are patched in `vendor-fixups.sh`.
 
 ## Why it breaks
 
@@ -39,10 +40,10 @@ One false alarm to rule out first: `disable-user-extensions` set to `true` turns
    ls /usr/lib/gnome-shell/
    ```
    ```bash
-   gresource list /usr/lib/gnome-shell/libshell-18.so | grep '\.js$'
+   gresource list /usr/lib/gnome-shell/libshell-51.so | grep '\.js$'
    ```
    ```bash
-   gresource extract /usr/lib/gnome-shell/libshell-18.so /org/gnome/shell/ui/dialog.js | grep -n '_dialog ='
+   gresource extract /usr/lib/gnome-shell/libshell-51.so /org/gnome/shell/ui/dialog.js | grep -n '_dialog ='
    ```
 4. **Update the engines.** Install each upstream's release for the new GNOME, then run the line below for each one. `vendor.sh` replaces the folder, and `vendor-fixups.sh` reapplies our patches. A fixup that no longer matches means upstream changed that code: read it, don't force it.
    ```bash

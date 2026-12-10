@@ -939,3 +939,107 @@ if '_onTitleDestroy' not in s:
     open(p, 'w').write(s)
     print('window title destroy patched')
 PY
+# GNOME 51 removed Shell.GLSLEffect: the corners effects build on our bridge
+# (lib/glslEffect.js), which keeps its API on 50 and 51.
+python3 -I - "$v/corners/effect" <<'PY'
+import sys, os
+root = sys.argv[1]
+for name in ['linear_filter_effect.js', 'clip_shadow_effect.js', 'rounded_corners_effect.js']:
+    p = os.path.join(root, name)
+    s = open(p).read()
+    if 'GLSLEffect }' in s or "glslEffect.js'" in s:
+        continue
+    assert 'extends Shell.GLSLEffect' in s and 'vfunc_build_pipeline()' in s, 'corners effect changed upstream: ' + name
+    s = s.replace("import Shell from 'gi://Shell';", "import { GLSLEffect } from '../../../lib/glslEffect.js';")
+    s = s.replace('extends Shell.GLSLEffect', 'extends GLSLEffect')
+    s = s.replace('vfunc_build_pipeline()', 'buildPipeline()')
+    assert 'Shell.' not in s, 'corners effect uses Shell elsewhere: ' + name
+    open(p, 'w').write(s)
+print('corners effects on the GLSL bridge')
+PY
+# Hot corners' colour effects are whole GLSL programs for
+# get_static_shader_source, which GNOME 51 dropped for Cogl snippets. There
+# each program runs as a replacing snippet, its main() renamed.
+python3 -I - "$v/hotcorners/src/extension/shaders.js" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p).read()
+if 'Super G: snippet' not in s:
+    assert s.count('vfunc_get_static_shader_source() {') == 6, 'hot corners shaders changed upstream'
+    s = s.replace("import Clutter from 'gi://Clutter';", """import Clutter from 'gi://Clutter';
+import Cogl from 'gi://Cogl';
+
+// Super G: snippet form of a whole fragment program, for GNOME 51. Only one
+// of the two vfuncs exists on a given GNOME.
+const SNIPPETS = !Clutter.ShaderEffect.prototype.set_shader_source;
+const STATIC_SOURCE = SNIPPETS ? 'vfunc_get_static_snippet' : 'vfunc_get_static_shader_source';
+function program(source) {
+    if (!SNIPPETS)
+        return source;
+    const declarations = source
+        .replace(/uniform\\s+sampler2D\\s+tex\\s*;/, '#define tex cogl_sampler0')
+        .replace(/void\\s+main\\s*\\(\\s*\\)/, 'void super_g_main()');
+    const snippet = Cogl.Snippet.new(Cogl.SnippetHook.FRAGMENT, declarations, null);
+    snippet.set_replace('super_g_main();');
+    return snippet;
+}""")
+    s = s.replace('vfunc_get_static_shader_source() {\n        return ', '[STATIC_SOURCE]() {\n        return program(')
+    import re
+    s = re.sub(r'(return program\(ShaderLib\.[^;]*\));', r'\1);', s)
+    s = s.replace('this.set_shader_source(ShaderLib', 'this.set_shader_source?.(ShaderLib')
+    assert s.count('[STATIC_SOURCE]()') == 6 and s.count('return program(') == 6
+    open(p, 'w').write(s)
+print('hot corners shaders on snippets')
+PY
+# Lock screen: GNOME 51 dropped Clutter.get_default_backend(), and the prompt's
+# fallback asked the extension object (no get_context) for one. The stage's
+# context has it on every GNOME we support.
+python3 -I - "$v/lockscreen/src/main" <<'PY'
+import sys, os, re
+root = sys.argv[1]
+pat = re.compile(r'this(\._extension)?\.get_context \? this(\._extension)?\.get_context\(\)\.get_backend\(\) : Clutter\.get_default_backend\(\)')
+for name in ['cupertinoPromptManager.js', 'wackClock.js']:
+    p = os.path.join(root, name)
+    s = open(p).read()
+    s2 = pat.sub('global.stage.context.get_backend()', s)
+    assert 'get_default_backend()' not in s2.replace('Clutter.get_default_backend() on 47', ''), 'lock screen backend lookup changed upstream: ' + name
+    if s2 != s:
+        open(p, 'w').write(s2)
+print('lock screen backend patched')
+PY
+# Lock screen: a gi://Blur typelib can outlive the Clutter it was built for
+# (one left from GNOME 50 throws on GNOME 51); fall back to the shell's blur.
+python3 -I - "$v/lockscreen/src/main/notificationManager.js" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p).read()
+old = """        if (Blur) {
+            return new Blur.BlurEffect({
+                name: NOTIF_BLUR_NAME,
+                mode: Blur.BlurMode.BACKGROUND,
+                radius: NOTIF_BLUR_RADIUS,
+                brightness: NOTIF_BLUR_BRIGHTNESS,
+                corner_radius: NOTIF_CARD_RADIUS,
+            });
+        } else {"""
+new = """        if (Blur) {
+            try {
+                return new Blur.BlurEffect({
+                    name: NOTIF_BLUR_NAME,
+                    mode: Blur.BlurMode.BACKGROUND,
+                    radius: NOTIF_BLUR_RADIUS,
+                    brightness: NOTIF_BLUR_BRIGHTNESS,
+                    corner_radius: NOTIF_CARD_RADIUS,
+                });
+            } catch (e) {
+                console.warn('super-g: gi://Blur unusable here, using Shell.BlurEffect', e.message);
+                Blur = null;
+            }
+        }
+        {"""
+if 'gi://Blur unusable' not in s:
+    assert old in s, 'lock screen card blur changed upstream'
+    s = s.replace(old, new)
+    open(p, 'w').write(s)
+print('lock screen blur fallback patched')
+PY

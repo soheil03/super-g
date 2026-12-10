@@ -38,14 +38,20 @@ export class NotificationManager {
 
     _makeCardBlur() {
         if (Blur) {
-            return new Blur.BlurEffect({
-                name: NOTIF_BLUR_NAME,
-                mode: Blur.BlurMode.BACKGROUND,
-                radius: NOTIF_BLUR_RADIUS,
-                brightness: NOTIF_BLUR_BRIGHTNESS,
-                corner_radius: NOTIF_CARD_RADIUS,
-            });
-        } else {
+            try {
+                return new Blur.BlurEffect({
+                    name: NOTIF_BLUR_NAME,
+                    mode: Blur.BlurMode.BACKGROUND,
+                    radius: NOTIF_BLUR_RADIUS,
+                    brightness: NOTIF_BLUR_BRIGHTNESS,
+                    corner_radius: NOTIF_CARD_RADIUS,
+                });
+            } catch (e) {
+                console.warn('super-g: gi://Blur unusable here, using Shell.BlurEffect', e.message);
+                Blur = null;
+            }
+        }
+        {
             return new Shell.BlurEffect({
                 name: NOTIF_BLUR_NAME,
                 mode: Shell.BlurMode.BACKGROUND,

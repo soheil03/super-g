@@ -8,7 +8,7 @@ Instead of nine separate extensions that each patch the shell their own way,
 Super G runs everything as modules of a single extension, driven by a
 single colour and shape palette, with one settings window.
 
-Built for **Ubuntu 26.04 LTS / GNOME 50**. An independent project, not affiliated with GNOME or Canonical. Dock magnification follows [Dhruva](https://github.com/narkagni/dhruva) by NarkAgni (GPL-3.0).
+Built for **Ubuntu 26.04 LTS / GNOME 50** and **Ubuntu 26.10 / GNOME 51**. An independent project, not affiliated with GNOME or Canonical. Dock magnification follows [Dhruva](https://github.com/narkagni/dhruva) by NarkAgni (GPL-3.0).
 
 ## Highlights
 
@@ -35,9 +35,10 @@ Built for **Ubuntu 26.04 LTS / GNOME 50**. An independent project, not affiliate
 
 | Super G | Ubuntu | GNOME Shell | GTK 4 | libadwaita | Session |
 |---|---|---|---|---|---|
+| 1.18.0 | 26.10 | 51.0 | 4.24.1 | 1.10.0 | Wayland |
 | 1.3.1 | 26.04.1 LTS | 50.1 | 4.22.4 | 1.9.1 | Wayland, with Xwayland for X11 apps |
 
-GNOME 51 is declared in `metadata.json` but not tested yet. See the [changelog](CHANGELOG.md), and [docs/UPGRADING.md](docs/UPGRADING.md) for how we port to new releases.
+See the [changelog](CHANGELOG.md), and [docs/UPGRADING.md](docs/UPGRADING.md) for how we port to new releases.
 
 ## What it does
 

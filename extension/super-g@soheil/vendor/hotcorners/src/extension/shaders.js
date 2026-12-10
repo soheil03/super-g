@@ -11,11 +11,27 @@
 
 import GObject from 'gi://GObject';
 import Clutter from 'gi://Clutter';
+import Cogl from 'gi://Cogl';
+
+// Super G: snippet form of a whole fragment program, for GNOME 51. Only one
+// of the two vfuncs exists on a given GNOME.
+const SNIPPETS = !Clutter.ShaderEffect.prototype.set_shader_source;
+const STATIC_SOURCE = SNIPPETS ? 'vfunc_get_static_snippet' : 'vfunc_get_static_shader_source';
+function program(source) {
+    if (!SNIPPETS)
+        return source;
+    const declarations = source
+        .replace(/uniform\s+sampler2D\s+tex\s*;/, '#define tex cogl_sampler0')
+        .replace(/void\s+main\s*\(\s*\)/, 'void super_g_main()');
+    const snippet = Cogl.Snippet.new(Cogl.SnippetHook.FRAGMENT, declarations, null);
+    snippet.set_replace('super_g_main();');
+    return snippet;
+}
 
 export const   InvertLightnessEffect = GObject.registerClass(
 class InvertLightnessEffect extends Clutter.ShaderEffect {
-    vfunc_get_static_shader_source() {
-        return ShaderLib.getInversion(0);
+    [STATIC_SOURCE]() {
+        return program(ShaderLib.getInversion(0));
     }
 
     vfunc_paint_target(node, paintContext) {
@@ -29,8 +45,8 @@ class InvertLightnessEffect extends Clutter.ShaderEffect {
 
 export const   InvertLightnessShiftEffect = GObject.registerClass(
 class InvertLightnessShiftEffect extends Clutter.ShaderEffect {
-    vfunc_get_static_shader_source() {
-        return ShaderLib.getInversion(1);
+    [STATIC_SOURCE]() {
+        return program(ShaderLib.getInversion(1));
     }
 
     vfunc_paint_target(node, paintContext) {
@@ -44,8 +60,8 @@ class InvertLightnessShiftEffect extends Clutter.ShaderEffect {
 
 export const   ColorInversionEffect = GObject.registerClass(
 class ColorInversionEffect extends Clutter.ShaderEffect {
-    vfunc_get_static_shader_source() {
-        return ShaderLib.getInversion(2);
+    [STATIC_SOURCE]() {
+        return program(ShaderLib.getInversion(2));
     }
 
     vfunc_paint_target(node, paintContext) {
@@ -59,8 +75,8 @@ class ColorInversionEffect extends Clutter.ShaderEffect {
 
 export const   ColorMixerEffect1 = GObject.registerClass(
 class ColorMixerEffect1 extends Clutter.ShaderEffect {
-    vfunc_get_static_shader_source() {
-        return ShaderLib.getChannelMix(1);
+    [STATIC_SOURCE]() {
+        return program(ShaderLib.getChannelMix(1));
     }
 
     vfunc_paint_target(node, paintContext) {
@@ -74,8 +90,8 @@ class ColorMixerEffect1 extends Clutter.ShaderEffect {
 
 export const   ColorMixerEffect2 = GObject.registerClass(
 class ColorMixerEffect2 extends Clutter.ShaderEffect {
-    vfunc_get_static_shader_source() {
-        return ShaderLib.getChannelMix(2);
+    [STATIC_SOURCE]() {
+        return program(ShaderLib.getChannelMix(2));
     }
 
     vfunc_paint_target(node, paintContext) {
@@ -94,11 +110,11 @@ class DaltonismEffect extends Clutter.ShaderEffect {
         this._mode = properties.mode;
         this._simulation = properties.simulate;
 
-        this.set_shader_source(ShaderLib.getDaltonism(this._mode, this._simulation));
+        this.set_shader_source?.(ShaderLib.getDaltonism(this._mode, this._simulation));
     }
 
-    vfunc_get_static_shader_source() {
-        return ShaderLib.getDaltonism(this._mode, this._simulation);
+    [STATIC_SOURCE]() {
+        return program(ShaderLib.getDaltonism(this._mode, this._simulation));
     }
 
     vfunc_paint_target(node, paintContext) {

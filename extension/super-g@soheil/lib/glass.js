@@ -14,6 +14,7 @@ import Meta from 'gi://Meta';
 import Mtk from 'gi://Mtk';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
+import {GLSLEffect} from './glslEffect.js';
 import {ShadowPainter, shadowTemplate, surfaceShadow, uniformLocation} from './softShadow.js';
 import * as Background from 'resource:///org/gnome/shell/ui/background.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
@@ -272,34 +273,29 @@ const EDGE_ROOM = 2;
 
 const UNIFORMS = ['size', 'uv_origin', 'uv_size', 'radius', 'exponent', 'aa', 'tint', 'saturation', 'brightness', 'rim', 'outline', 'grain', 'guard', 'light_text', 'lens', 'liquid'];
 
-// GNOME 51 removed Shell.GLSLEffect. Until the shaders are ported, the modules
-// that need them stay off there (extension.js checks this) instead of the whole
-// extension failing to load.
-export const SHADERS_OK = typeof Shell.GLSLEffect === 'function';
-
 // Whether the shell's glass surfaces use the dark palette. Apple's floating
 // panels (apps panel, widgets, Control Center) are the wallpaper dimmed with
 // white text in light mode too; 'wallpaper' tone does that while apps stay
 // light, 'theme' follows light and dark.
 export function shellDark(settings, iface) {
     return iface.get_string('color-scheme') === 'prefer-dark' ||
-        (settings.get_boolean('module-glass') && SHADERS_OK && settings.get_string('glass-tone') !== 'theme');
+        (settings.get_boolean('module-glass') && settings.get_string('glass-tone') !== 'theme');
 }
 
 // Adaptive tone: the shell is dark, and each surface over a bright backdrop
 // turns light (modules/glass.js).
 export function adaptiveTone(settings) {
-    return settings.get_boolean('module-glass') && SHADERS_OK && settings.get_string('glass-tone') === 'adaptive';
+    return settings.get_boolean('module-glass') && settings.get_string('glass-tone') === 'adaptive';
 }
 
 export const GlassEffect = GObject.registerClass(
-class SuperGGlassEffect extends (SHADERS_OK ? Shell.GLSLEffect : Clutter.OffscreenEffect) {
+class SuperGGlassEffect extends GLSLEffect {
     _init() {
         super._init();
         this._loc = Object.fromEntries(UNIFORMS.map(u => [u, this.get_uniform_location(u)]));
     }
 
-    vfunc_build_pipeline() {
+    buildPipeline() {
         this.add_glsl_snippet(Cogl.SnippetHook.FRAGMENT, DECLARATIONS, CODE, false);
     }
 
@@ -1278,7 +1274,7 @@ function liquidShadow(style, small) {
 // What the top bar's liquid glass shows over a wallpaper of linear luminance
 // `wall`, as linear luminance; null when the bar isn't liquid glass.
 export function liquidBarLuminance(wall, settings, iface, height) {
-    if (!isLiquid(settings) || !SHADERS_OK)
+    if (!isLiquid(settings))
         return null;
     const {lo, hi} = liquidTone(shellDark(settings, iface), settings.get_double('glass-clarity'), height, 0, true);
     return Math.min(Math.max(lo + (hi - lo) * wall ** (1 / 2.2), 0), 1) ** 2.2;

@@ -4,9 +4,9 @@
  */
 import Cogl from 'gi://Cogl';
 import GObject from 'gi://GObject';
-import Shell from 'gi://Shell';
-export const LinearFilterEffect = GObject.registerClass({}, class extends Shell.GLSLEffect {
-    vfunc_build_pipeline() {
+import { GLSLEffect } from '../../../lib/glslEffect.js';
+export const LinearFilterEffect = GObject.registerClass({}, class extends GLSLEffect {
+    buildPipeline() {
         this.add_glsl_snippet(Cogl.SnippetHook.FRAGMENT, '', '', false);
     }
     vfunc_paint_target(node, ctx) {
