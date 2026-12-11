@@ -19,7 +19,6 @@ import * as Dash from 'resource:///org/gnome/shell/ui/dash.js';
 import * as DND from 'resource:///org/gnome/shell/ui/dnd.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
-import * as BoxPointer from 'resource:///org/gnome/shell/ui/boxpointer.js';
 import {AppMenu} from 'resource:///org/gnome/shell/ui/appMenu.js';
 
 import {Module} from '../lib/module.js';
@@ -29,6 +28,8 @@ import {resolve} from '../lib/themeGen.js';
 import {withAlpha} from '../lib/color.js';
 import {GlassLayer, glassStyle, shellDark, trackPaintingView, untrackPaintingView} from '../lib/glass.js';
 import {holdNewApps, releaseNewApps} from '../lib/newApps.js';
+import {ViewCull} from '../lib/viewCull.js';
+import {menuAnimation} from '../lib/compat.js';
 
 // Desktop-entry categories → drawer sections, first match wins.
 const SECTIONS = [
@@ -42,12 +43,18 @@ const SECTIONS = [
     ['Utilities', ['Utility', 'Accessories', 'Archiving', 'FileManager', 'Calculator']],
 ];
 const OTHER = 'Other';
+// Tiles of the search and category view, apart from those of "All".
+const ALT = 'alt';
 // One tile's width, and the room between the drawer and the dock.
 const SLOT = 108;
 // Icon box; its tile is 82% of it (TILE_SHARE in icons.js), about 62 px as
 // in Apple's apps panel.
 const ICON = 76;
 const GAP = 14;
+// A grid's padding and the room between its rows.
+const GRID_PAD_X = 22;
+const GRID_PAD_Y = 4;
+const GRID_SPACING = 4;
 // Share of the way to the scroll target covered per 60 Hz frame: a wheel glides,
 // fingers on a touchpad stay close to their hand, a flick coasts out.
 const SCROLL_WHEEL = 0.17;
@@ -88,6 +95,7 @@ export default class DrawerModule extends Module {
         this._sheet = new LiveStylesheet('drawer');
         this._buttons = new Map();
         this._tiles = new Map();
+        this._appsVersion = 0;
         // Its glass must stay live with the glass module switched off.
         trackPaintingView();
         this._applyStyle();
@@ -95,12 +103,13 @@ export default class DrawerModule extends Module {
         this.connect(this.settings, 'changed', () => this.later('drawer-style', 120, () => this._applyStyle()));
         this.connect(Shell.AppSystem.get_default(), 'installed-changed', () => {
             this._apps = null;
+            this._appsVersion++;
             this._dropTiles();
-            // Open, it would be left showing section titles with nothing under them.
-            if (this._open) {
+            if (this._shell)
                 this._renderChips();
+            // Open, it would be left showing section titles with nothing under them.
+            if (this._open)
                 this._render();
-            }
             this.later('warm-tiles', WARM_DELAY_MS, () => this._warmTiles());
         });
         this._newApps = holdNewApps(this.settings);
@@ -292,6 +301,7 @@ export default class DrawerModule extends Module {
         this._stopWarming();
         this.close(true);
         this._afterDrag?.();
+        this._dropShell();
         Dash.Dash.getAppFromSource = this._appFromSource;
         global.display.disconnect(this._superId);
         if (this._idleMonitor)
@@ -474,7 +484,7 @@ ${D} .drawer-empty { color: ${withAlpha(c.fg, 0.72)}; font-size: 11pt; padding: 
         if (!monitor)
             return;
         this._slot = this._geometry(monitor).slot;
-        const queue = [...this._allApps()];
+        const queue = this._allApps().flatMap(app => [[app, ''], [app, ALT]]);
         // Icons load when a tile first maps: map them once, unseen, so the
         // texture cache has them before the drawer does.
         this._warmBin = new St.Widget({opacity: 0, x: -WARM_OFFSCREEN, y: -WARM_OFFSCREEN});
@@ -485,17 +495,49 @@ ${D} .drawer-empty { color: ${withAlpha(c.fg, 0.72)}; font-size: 11pt; padding: 
                 this._stopWarming();
                 return GLib.SOURCE_REMOVE;
             }
-            for (const app of queue.splice(0, WARM_BATCH)) {
-                const tile = this._tile(app);
+            for (const [app, place] of queue.splice(0, WARM_BATCH)) {
+                const tile = this._tile(app, place);
                 if (!tile.get_parent())
                     this._warmBin.add_child(tile);
             }
             if (queue.length)
                 return GLib.SOURCE_CONTINUE;
             this._warmId = 0;
-            this.later('warm-done', WARM_SETTLE_MS, () => this._stopWarming());
+            this.later('warm-done', WARM_SETTLE_MS, () => {
+                this._stopWarming();
+                this._prebuild();
+            });
             return GLib.SOURCE_REMOVE;
         }) ?? GLib.SOURCE_REMOVE);
+    }
+
+    // The drawer itself, laid out once unseen, so the first open only shows it.
+    _prebuild() {
+        const monitor = Main.layoutManager.primaryMonitor;
+        if (this._open || !monitor)
+            return;
+        const geometry = this._geometry(monitor);
+        const key = JSON.stringify([monitor.width, monitor.height, this._style(), geometry]);
+        if (this._shell?.key === key)
+            return;
+        this._dropShell();
+        this._buildShell(geometry, key);
+        // GNOME builds its app search index on the first query: 14 ms on the
+        // first key typed.
+        Shell.AppSystem.search('a');
+        const {root} = this._shell;
+        // Every result tile, shown once in its grid, so the first search
+        // only shows what it finds.
+        this._placeAlt(this._allApps().map(app => this._tile(app, ALT)));
+        root.set({x: -WARM_OFFSCREEN, y: -WARM_OFFSCREEN, width: monitor.width, height: monitor.height, opacity: 0});
+        root.show();
+        this.later('prebuild', WARM_SETTLE_MS, () => {
+            if (this._open || this._shell?.root !== root)
+                return;
+            this._placeAlt([]);
+            root.hide();
+            root.opacity = 255;
+        });
     }
 
     _stopWarming() {
@@ -509,26 +551,22 @@ ${D} .drawer-empty { color: ${withAlpha(c.fg, 0.72)}; font-size: 11pt; padding: 
         this._warmBin = null;
     }
 
-    open(dock, button) {
-        if (this._open)
-            return;
-        const fullscreen = this._style() === 'fullscreen';
-        const monitor = Main.layoutManager.monitors[dock?._monitorIndex ?? Main.layoutManager.primaryIndex] ??
-            Main.layoutManager.primaryMonitor;
-
+    // The drawer is built once per size and kept, hidden, between opens:
+    // building it (rows, labels, glass targets) blocked the main thread for
+    // 16-28 ms before its first frame, and that frame took another 13-24.
+    _buildShell(geometry, key) {
+        const {columns, width, height, slot} = geometry;
         // Full-monitor catcher: a press outside closes, like any popup. It runs
         // ahead of the buttons inside, whose gestures need their events intact.
-        const root = new St.Widget({reactive: true, x: monitor.x, y: monitor.y,
-            width: monitor.width, height: monitor.height});
+        const root = new St.Widget({reactive: true, visible: false});
         root.connect('captured-event', (_a, event) => this._onCaptured(event));
         Main.layoutManager.uiGroup.add_child(root);
 
-        const {columns, width, height, slot} = this._geometry(monitor);
-
         const drawer = new St.Widget({style_class: 'super-g-drawer', layout_manager: new Clutter.BinLayout(),
             width, height, reactive: true});
-        const c = this._colors();
-        drawer.add_child(new GlassLayer({style: glassStyle(c, this.settings), shapeSource: drawer, smoothing: 0.5}));
+        const glassLook = glassStyle(this._colors(), this.settings);
+        const glass = new GlassLayer({style: glassLook, shapeSource: drawer, smoothing: 0.5, keep: true});
+        drawer.add_child(glass);
         const content = new St.BoxLayout({orientation: Clutter.Orientation.VERTICAL, x_expand: true, y_expand: true});
         drawer.add_child(content);
         root.add_child(drawer);
@@ -537,8 +575,8 @@ ${D} .drawer-empty { color: ${withAlpha(c.fg, 0.72)}; font-size: 11pt; padding: 
         this._entry = new St.Entry({style_class: 'drawer-search', hint_text: 'Search',
             x_expand: true, can_focus: true, y_align: Clutter.ActorAlign.CENTER,
             primary_icon: new St.Icon({icon_name: 'edit-find-symbolic'})});
-        this._entry.clutter_text.connect('text-changed', () => this._render());
-        this._entry.clutter_text.connect('activate', () => this._launchFirst());
+        this._entry.clutter_text.connect('text-changed', () => this.guard(() => this._render()));
+        this._entry.clutter_text.connect('activate', () => this.guard(() => this._launchFirst()));
         header.add_child(this._entry);
         content.add_child(header);
 
@@ -553,14 +591,84 @@ ${D} .drawer-empty { color: ${withAlpha(c.fg, 0.72)}; font-size: 11pt; padding: 
             hscrollbar_policy: St.PolicyType.NEVER, vscrollbar_policy: St.PolicyType.AUTOMATIC,
             overlay_scrollbars: true});
         this._body = new St.BoxLayout({orientation: Clutter.Orientation.VERTICAL, x_expand: true});
+        // The view not shown is put away without unmapping: unmapping and
+        // mapping "All"'s 690 actors cost up to 16 ms a switch. Its holder
+        // collapses to nothing and lays it out at its own size, so its rows
+        // never move.
+        const holder = view => {
+            const bin = new St.Widget({layout_manager: new Clutter.FixedLayout(), clip_to_allocation: true});
+            bin.add_child(view);
+            this._body.add_child(bin);
+            return bin;
+        };
+        this._home = new St.BoxLayout({orientation: Clutter.Orientation.VERTICAL, width});
+        this._alt = new St.BoxLayout({orientation: Clutter.Orientation.VERTICAL, width});
+        this._homeHolder = holder(this._home);
+        this._altHolder = holder(this._alt);
+        this._buildAlt(slot);
+        this._showingHome = false;
+        this._showView(true);
         this._scroll.set_child(this._body);
         content.add_child(this._scroll);
+        this._cull = new ViewCull(this._scroll, () => this._cullRows());
 
+        this._shell = {root, drawer, content, glass, glassLook: JSON.stringify(glassLook), key};
         this._columns = columns;
         this._slot = slot;
         this._section = 'All';
         this._renderChips();
         this._render();
+    }
+
+    _dropShell() {
+        if (!this._shell)
+            return;
+        this._cull?.destroy();
+        this._cull = null;
+        // The tiles outlive the drawer they were shown in.
+        for (const {button} of this._tiles.values())
+            button.get_parent()?.remove_child(button);
+        this._shell.root.destroy();
+        this._shell = null;
+        this._homeShown = null;
+        this._firstHit = this._everywhere = null;
+    }
+
+    // What the "All" view shows; it's rebuilt only when this changes.
+    _homeKey() {
+        const s = this.settings;
+        const used = s.get_boolean('app-drawer-suggestions')
+            ? Shell.AppUsage.get_default().get_most_used().slice(0, this._columns * 2).map(app => app.get_id()) : [];
+        const fresh = s.get_boolean('drawer-new-apps') ? this._newApps.apps().map(app => app.get_id()) : [];
+        return JSON.stringify([this._appsVersion, this._pinned(), fresh, used]);
+    }
+
+    open(dock, button) {
+        if (this._open)
+            return;
+        // A tile dragged out of the drawer last time is still being dropped.
+        this._afterDrag?.();
+        const fullscreen = this._style() === 'fullscreen';
+        const monitor = Main.layoutManager.monitors[dock?._monitorIndex ?? Main.layoutManager.primaryIndex] ??
+            Main.layoutManager.primaryMonitor;
+        const geometry = this._geometry(monitor);
+        const key = JSON.stringify([monitor.width, monitor.height, this._style(), geometry]);
+        if (this._shell?.key !== key) {
+            this._dropShell();
+            this._buildShell(geometry, key);
+        }
+        const {root, drawer, content, glass} = this._shell;
+        const {width, height} = geometry;
+        const look = glassStyle(this._colors(), this.settings);
+        if (JSON.stringify(look) !== this._shell.glassLook) {
+            this._shell.glassLook = JSON.stringify(look);
+            glass.setStyle(look);
+        }
+        if (this._homeShown !== this._homeKey())
+            this._render();
+        root.set({x: monitor.x, y: monitor.y, width: monitor.width, height: monitor.height, reactive: true, opacity: 255});
+        Shell.util_set_hidden_from_pick(root, false);
+        Main.layoutManager.uiGroup.set_child_above_sibling(root, null);
 
         // Place it: beside the dock, centred on it, growing out of the apps
         // button; fullscreen: centred on the monitor.
@@ -594,13 +702,19 @@ ${D} .drawer-empty { color: ${withAlpha(c.fg, 0.72)}; font-size: 11pt; padding: 
         drawer.set_position(x, y);
         drawer.set_pivot_point(...pivot);
 
+        drawer.remove_all_transitions();
+        content.remove_all_transitions();
+        const speed = this.settings.get_double('animation-speed');
+        drawer.set({opacity: 0, scale_x: 0.92, scale_y: 0.92});
+        content.set({opacity: 0, translation_y: 10});
+        root.show();
         this._grab = Main.pushModal(root, {actionMode: Shell.ActionMode.POPUP});
         this._open = {root, drawer};
         global.stage.set_key_focus(this._entry.clutter_text);
 
-        const speed = this.settings.get_double('animation-speed');
-        drawer.set({opacity: 0, scale_x: 0.92, scale_y: 0.92});
-        content.set({opacity: 0, translation_y: 10});
+        // One fresh blur of what's behind, kept while the drawer grows: blurring
+        // the whole drawer again every frame of it was the open's GPU cost.
+        glass.holdFor(Math.round(260 * speed) + 20, {});
         content.ease({opacity: 255, translation_y: 0, duration: Math.round(260 * speed), delay: 20,
             mode: Clutter.AnimationMode.EASE_OUT_QUINT});
         drawer.ease({opacity: 255, scale_x: 1, scale_y: 1, duration: Math.round(230 * speed),
@@ -620,12 +734,13 @@ ${D} .drawer-empty { color: ${withAlpha(c.fg, 0.72)}; font-size: 11pt; padding: 
             this._grab = null;
         }
         for (const {button} of this._tiles.values())
-            button._superGMenu?.menu.close(BoxPointer.PopupAnimation.NONE);
+            button._superGMenu?.menu.close(menuAnimation(false));
         const finish = () => {
-            // The tiles outlive the drawer they were shown in.
-            for (const {button} of this._tiles.values())
-                button.get_parent()?.remove_child(button);
-            open.root.destroy();
+            // Opened again while it was closing.
+            if (this._open || !this._shell)
+                return;
+            open.root.hide();
+            this._resetView();
         };
         if (now) {
             finish();
@@ -641,8 +756,28 @@ ${D} .drawer-empty { color: ${withAlpha(c.fg, 0.72)}; font-size: 11pt; padding: 
             open.drawer.ease({opacity: 0, duration: 130, mode: Clutter.AnimationMode.EASE_IN_QUAD});
             return;
         }
+        // Shrinking and fading: the last blur serves.
+        this._shell.glass.holdFor(130);
         open.drawer.ease({opacity: 0, scale_x: 0.94, scale_y: 0.94, duration: 130,
             mode: Clutter.AnimationMode.EASE_IN_QUAD, onComplete: finish});
+    }
+
+    // Each open starts on "All" with an empty search, as a fresh drawer did.
+    // Done once hidden, so none of it lands on the next open.
+    _resetView() {
+        const filtered = this._section !== 'All';
+        this._section = 'All';
+        if (filtered)
+            this._renderChips();
+        if (this._entry.get_text())
+            this._entry.set_text('');
+        else if (filtered)
+            this._render();
+        this._scroll.vadjustment.value = 0;
+        // Whatever took the keyboard while it was closing keeps it.
+        const focused = global.stage.key_focus;
+        if (focused && this._shell.root.contains(focused))
+            global.stage.set_key_focus(null);
     }
 
     _onCaptured(event) {
@@ -835,7 +970,7 @@ ${D} .drawer-empty { color: ${withAlpha(c.fg, 0.72)}; font-size: 11pt; padding: 
         const atEnd = caret < 0 || caret >= text.text.length;
         if (dir !== St.DirectionType.DOWN && !(dir === St.DirectionType.RIGHT && atEnd))
             return Clutter.EVENT_PROPAGATE;
-        const tiles = this._visible.map(app => this._tile(app));
+        const tiles = this._visible.map(app => this._tile(app, ALT));
         const next = dir === St.DirectionType.DOWN ? tiles[this._columns] ?? tiles[1] : tiles[1];
         this._select(next ?? (dir === St.DirectionType.DOWN ? this._everywhere : null));
         return Clutter.EVENT_STOP;
@@ -850,7 +985,7 @@ ${D} .drawer-empty { color: ${withAlpha(c.fg, 0.72)}; font-size: 11pt; padding: 
     }
 
     _move(from, dir) {
-        if (this._body.navigate_focus(from, dir, false)) {
+        if ((this._showingHome ? this._home : this._alt).navigate_focus(from, dir, false)) {
             const focused = global.stage.key_focus;
             this._firstHit?.remove_style_class_name('first-hit');
             if (focused && this._body.contains(focused))
@@ -858,7 +993,7 @@ ${D} .drawer-empty { color: ${withAlpha(c.fg, 0.72)}; font-size: 11pt; padding: 
             return;
         }
         // Past the end of a row of results, on to the next row.
-        const results = this._entry.get_text().trim() ? this._visible.map(app => this._tile(app)) : [];
+        const results = this._entry.get_text().trim() ? this._visible.map(app => this._tile(app, ALT)) : [];
         const at = results.indexOf(from);
         const across = dir === St.DirectionType.RIGHT ? 1 : dir === St.DirectionType.LEFT ? -1 : 0;
         if (at >= 0 && across && results[at + across]) {
@@ -934,7 +1069,7 @@ ${D} .drawer-empty { color: ${withAlpha(c.fg, 0.72)}; font-size: 11pt; padding: 
         const pinItem = menu._getMenuItems().find(i => i instanceof PopupMenu.PopupMenuItem && i._superGPin);
         if (pinItem)
             pinItem.label.text = this._pinned().includes(app.get_id()) ? 'Unpin from Top' : 'Pin to Top';
-        menu.isOpen ? menu.close() : menu.open(BoxPointer.PopupAnimation.FULL);
+        menu.isOpen ? menu.close() : menu.open(menuAnimation(true));
     }
 
     _pinned() {
@@ -977,6 +1112,11 @@ ${D} .drawer-empty { color: ${withAlpha(c.fg, 0.72)}; font-size: 11pt; padding: 
         cached?.button.destroy();
         const button = new St.Button({style_class: 'drawer-app', can_focus: true, width: this._slot,
             reactive: true, track_hover: true});
+        // Drawn once into a texture of its own and reused, until its hover or
+        // press changes it: a tile is a plate, its shadow, a rim and a label,
+        // and painting each one every frame cost 0.15 ms a tile while
+        // scrolling. Same pixels at 133% (within 3/255).
+        button.set_offscreen_redirect(Clutter.OffscreenRedirect.ALWAYS);
         const box = new St.BoxLayout({orientation: Clutter.Orientation.VERTICAL, style: 'spacing: 6px;',
             x_align: Clutter.ActorAlign.CENTER});
         const icon = app.create_icon_texture(ICON);
@@ -1042,79 +1182,190 @@ ${D} .drawer-empty { color: ${withAlpha(c.fg, 0.72)}; font-size: 11pt; padding: 
         }));
     }
 
+    // Rows for ViewCull: each grid's rows, and every other child of the view shown.
+    *_cullRows() {
+        const view = this._showingHome ? this._home : this._alt;
+        const top = (this._showingHome ? this._homeHolder : this._altHolder).allocation.y1;
+        for (const child of view.get_children()) {
+            const y = top + child.allocation.y1;
+            if (!child._superGGrid) {
+                yield [child, y];
+                continue;
+            }
+            for (const row of child.get_children())
+                yield [row, y + row.allocation.y1];
+        }
+    }
+
     _grid(apps, place) {
-        const grid = new St.BoxLayout({orientation: Clutter.Orientation.VERTICAL, style: 'padding: 4px 22px; spacing: 4px;'});
+        const grid = new St.BoxLayout({orientation: Clutter.Orientation.VERTICAL,
+            style: `padding: ${GRID_PAD_Y}px ${GRID_PAD_X}px; spacing: ${GRID_SPACING}px;`});
+        grid._superGGrid = true;
         for (let i = 0; i < apps.length; i += this._columns) {
             const row = new St.BoxLayout();
-            apps.slice(i, i + this._columns).forEach(app => row.add_child(this._tile(app, place)));
+            for (const app of apps.slice(i, i + this._columns)) {
+                // Idle warming may still hold it offscreen.
+                const tile = this._tile(app, place);
+                tile.get_parent()?.remove_child(tile);
+                row.add_child(tile);
+            }
             grid.add_child(row);
         }
         return grid;
     }
 
+    // Empties a view; its cached tiles only leave their rows.
+    _clearView(view) {
+        for (const grid of view.get_children()) {
+            if (!grid._superGGrid)
+                continue;
+            for (const row of grid.get_children())
+                row.remove_all_children();
+        }
+        view.destroy_all_children();
+    }
+
+    // Two views: "All" (home), kept until what it shows changes, and the one a
+    // search or a category shows (alt), with tiles of its own. Typing and
+    // clearing a search rebuilt every row of "All", 8-32 ms a key.
     _render({animate = false} = {}) {
-        // The tile with the keyboard is about to leave its row.
+        // The tile with the keyboard may be about to leave its row.
         const focused = global.stage.key_focus;
         if (focused && this._body.contains(focused))
             global.stage.set_key_focus(this._entry.clutter_text);
-        for (const {button} of this._tiles.values()) {
-            button.remove_style_class_name('first-hit');
-            button.get_parent()?.remove_child(button);
-        }
-        this._body.destroy_all_children();
-        const query = this._entry.get_text().trim();
-        const all = this._allApps();
-        this._visible = [];
+        this._firstHit?.remove_style_class_name('first-hit');
         this._firstHit = this._everywhere = null;
-
-        const add = (title, apps, place) => {
-            if (!apps.length)
-                return;
-            if (title)
-                this._body.add_child(new St.Label({text: title, style_class: 'drawer-section'}));
-            this._body.add_child(this._grid(apps, place));
-            this._visible.push(...apps);
-        };
-
-        if (query) {
-            const hits = this._search(query);
-            if (hits.length) {
-                add('', hits);
-                // Enter launches this one.
-                this._firstHit = this._tile(hits[0]);
-                this._firstHit.add_style_class_name('first-hit');
-            } else if (!this._launcher()) {
-                this._body.add_child(new St.Label({text: `No apps match "${query}"`, style_class: 'drawer-empty',
-                    x_align: Clutter.ActorAlign.CENTER}));
-            }
-            this._addEverywhere(query, !hits.length);
-        } else if (this._section === 'All') {
-            const byId = new Map(all.map(app => [app.get_id(), app]));
-            add('Pinned', this._pinned().map(id => byId.get(id)).filter(Boolean), 'pinned');
-            if (this.settings.get_boolean('drawer-new-apps'))
-                add('New', this._newApps.apps().filter(app => this._appSet.has(app)), 'new');
-            if (this.settings.get_boolean('app-drawer-suggestions')) {
-                const used = Shell.AppUsage.get_default().get_most_used()
-                    .filter(app => this._appSet.has(app)).slice(0, this._columns);
-                if (used.length) {
-                    add('', used, 'used');
-                    this._body.add_child(new St.Widget({style_class: 'drawer-rule'}));
-                }
-            }
-            for (const name of [...SECTIONS.map(s => s[0]), OTHER])
-                add(name, this._inSection(name));
+        const query = this._entry.get_text().trim();
+        const home = !query && this._section === 'All';
+        if (home) {
+            if (this._homeShown !== this._homeKey())
+                this._renderHome();
+            this._visible = this._homeVisible;
         } else {
-            add(this._section, this._inSection(this._section));
+            this._renderAlt(query);
         }
+        this._showView(home);
         this._scrollTimeline?.stop();
         this._scrollTarget = null;
         this._scroll.vadjustment.value = 0;
+        this._cull?.soon();
         if (animate) {
             this._body.remove_all_transitions();
             this._body.set({opacity: 0, translation_y: 8});
             this._body.ease({opacity: 255, translation_y: 0, duration: 180,
                 mode: Clutter.AnimationMode.EASE_OUT_CUBIC});
         }
+    }
+
+    _showView(home) {
+        if (this._showingHome === home)
+            return;
+        this._showingHome = home;
+        for (const [holder, on] of [[this._homeHolder, home], [this._altHolder, !home]]) {
+            holder.height = on ? -1 : 0;
+            holder.opacity = on ? 255 : 0;
+            Shell.util_set_hidden_from_pick(holder, !on);
+        }
+    }
+
+    // The grid's padding and spacing, as _grid's St style gives "All".
+    _placeAlt(tiles) {
+        const grid = this._altGrid;
+        const shown = new Set(tiles);
+        for (const tile of grid.get_children()) {
+            if (!shown.has(tile))
+                tile.hide();
+        }
+        for (const tile of tiles) {
+            if (tile.get_parent() !== grid) {
+                tile.get_parent()?.remove_child(tile);
+                grid.add_child(tile);
+            }
+        }
+        // Every tile has the height of the first: an icon and one line.
+        const [, height] = tiles[0]?.get_preferred_height(this._slot) ?? [0, 0];
+        tiles.forEach((tile, i) => {
+            const column = i % this._columns, row = Math.floor(i / this._columns);
+            tile.set_position(GRID_PAD_X + column * this._slot, GRID_PAD_Y + row * (height + GRID_SPACING));
+            tile.show();
+        });
+        const rows = Math.ceil(tiles.length / this._columns);
+        grid.height = rows ? 2 * GRID_PAD_Y + rows * height + (rows - 1) * GRID_SPACING : 0;
+    }
+
+    // Adds a titled grid to a view; returns the apps it shows.
+    _addSection(view, title, apps, place) {
+        if (!apps.length)
+            return [];
+        if (title)
+            view.add_child(new St.Label({text: title, style_class: 'drawer-section'}));
+        view.add_child(this._grid(apps, place));
+        return apps;
+    }
+
+    _renderHome() {
+        const view = this._home;
+        this._clearView(view);
+        this._homeShown = this._homeKey();
+        const all = this._allApps();
+        const byId = new Map(all.map(app => [app.get_id(), app]));
+        const visible = [];
+        const add = (title, apps, place) => visible.push(...this._addSection(view, title, apps, place));
+        add('Pinned', this._pinned().map(id => byId.get(id)).filter(Boolean), 'pinned');
+        if (this.settings.get_boolean('drawer-new-apps'))
+            add('New', this._newApps.apps().filter(app => this._appSet.has(app)), 'new');
+        if (this.settings.get_boolean('app-drawer-suggestions')) {
+            const used = Shell.AppUsage.get_default().get_most_used()
+                .filter(app => this._appSet.has(app)).slice(0, this._columns);
+            if (used.length) {
+                add('', used, 'used');
+                view.add_child(new St.Widget({style_class: 'drawer-rule'}));
+            }
+        }
+        for (const name of [...SECTIONS.map(s => s[0]), OTHER])
+            add(name, this._inSection(name), '');
+        this._homeVisible = visible;
+    }
+
+    // The search and category view is built once. Its tiles stay in one grid
+    // and are only reordered, shown and hidden: moving a tile to a new parent
+    // restyles all of it on map (St themes by ancestry), up to 25 ms a key.
+    _buildAlt(slot) {
+        this._altTitle = new St.Label({style_class: 'drawer-section', visible: false});
+        // Placed by hand (_placeAlt), as "All"'s rows place theirs.
+        this._altGrid = new St.Widget({layout_manager: new Clutter.FixedLayout(), x_expand: true});
+        this._altGrid._superGGrid = true;
+        this._altEmpty = new St.Label({style_class: 'drawer-empty', x_align: Clutter.ActorAlign.CENTER, visible: false});
+        const row = new St.Button({style_class: 'drawer-everywhere', can_focus: true, x_expand: true, visible: false});
+        const box = new St.BoxLayout({style: 'spacing: 10px;', x_expand: true, x_align: Clutter.ActorAlign.FILL});
+        box.add_child(new St.Icon({icon_name: 'system-search-symbolic', icon_size: 16, y_align: Clutter.ActorAlign.CENTER}));
+        this._everywhereLabel = new St.Label({y_align: Clutter.ActorAlign.CENTER, x_expand: true});
+        box.add_child(this._everywhereLabel);
+        box.add_child(new St.Label({text: 'Tab', style_class: 'drawer-key', y_align: Clutter.ActorAlign.CENTER}));
+        row.set_child(box);
+        row.connect('clicked', () => this.guard(() => this._searchEverywhere()));
+        this._everywhereRow = row;
+        for (const actor of [this._altTitle, this._altGrid, this._altEmpty, row])
+            this._alt.add_child(actor);
+    }
+
+    _renderAlt(query) {
+        const apps = query ? this._search(query) : this._inSection(this._section);
+        this._placeAlt(apps.map(app => this._tile(app, ALT)));
+        this._visible = apps;
+        this._altTitle.text = query ? '' : this._section;
+        this._altTitle.visible = !query;
+        const launcher = !!this._launcher();
+        this._altEmpty.visible = !!query && !apps.length && !launcher;
+        if (this._altEmpty.visible)
+            this._altEmpty.text = `No apps match "${query}"`;
+        this._everywhereRow.visible = !!query && launcher;
+        this._everywhere = this._everywhereRow.visible ? this._everywhereRow : null;
+        if (this._everywhere)
+            this._everywhereLabel.text = `Search everything for \u201c${query}\u201d`;
+        // Enter launches this one.
+        this._firstHit = query ? (apps.length ? this._tile(apps[0], ALT) : this._everywhere) : null;
+        this._firstHit?.add_style_class_name('first-hit');
     }
 
     /* ------------------------------------------------------ Superbar -- */
@@ -1124,22 +1375,6 @@ ${D} .drawer-empty { color: ${withAlpha(c.fg, 0.72)}; font-size: 11pt; padding: 
     _launcher() {
         const instance = this.ext._active?.get('launcher')?.instance;
         return instance?._openSearch ? instance : null;
-    }
-
-    _addEverywhere(query, primary) {
-        if (!this._launcher())
-            return;
-        const row = new St.Button({style_class: `drawer-everywhere${primary ? ' first-hit' : ''}`, can_focus: true, x_expand: true});
-        const box = new St.BoxLayout({style: 'spacing: 10px;', x_expand: true, x_align: Clutter.ActorAlign.FILL});
-        box.add_child(new St.Icon({icon_name: 'system-search-symbolic', icon_size: 16, y_align: Clutter.ActorAlign.CENTER}));
-        box.add_child(new St.Label({text: `Search everything for \u201c${query}\u201d`, y_align: Clutter.ActorAlign.CENTER, x_expand: true}));
-        box.add_child(new St.Label({text: 'Tab', style_class: 'drawer-key', y_align: Clutter.ActorAlign.CENTER}));
-        row.set_child(box);
-        row.connect('clicked', () => this._searchEverywhere());
-        this._body.add_child(row);
-        this._everywhere = row;
-        if (primary)
-            this._firstHit = row;
     }
 
     _searchEverywhere() {

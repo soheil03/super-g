@@ -8,6 +8,7 @@ Add a row each time, and copy the newest one into the README.
 
 | Super G | Ubuntu | GNOME Shell | Mutter | GTK 4 | libadwaita | Session | How it was tested |
 |---|---|---|---|---|---|---|---|
+| 1.18.1 | 26.10 | 51.0 | 51.0 | 4.24.1 | 1.10.0 | Wayland, 133% scale (2400x1600) | Headless shell with a copy of the real settings: drawer frame timings against the overview (`tools/probe-drawer.js`), keyboard, category, pin, menu and reinstall paths with real key events, screenshots compared with 1.18.0, `tests/integration.js` |
 | 1.18.0 | 26.10 | 51.0 | 51.0 | 4.24.1 | 1.10.0 | Wayland, 100% scale | Headless shell with a copy of the real settings, light and dark: `tests/integration.js` (every module off and on, lock cycle), standalone `lock-cycle`, hot corner colour effects rendered. Real-desktop check still to do |
 | 1.3.1 | 26.04.1 LTS | 50.1 | 50.1 | 4.22.4 | 1.9.1 | Wayland, 100% scale | Headless shell with a copy of the real settings: `tests/integration.js`, plus checks for each fix (magnification settings, a dock rebuilt mid-wave, adaptive bar toggles, Enter in an empty drawer search, an engine failing to stop). Real-desktop check still to do |
 | 1.3.0 | 26.04.1 LTS | 50.1 | 50.1 | 4.22.4 | 1.9.1 | Wayland, 100% scale | Headless shell with a copy of the real settings: `tests/integration.js`, both minimize modes from login and switched live, minimize targets read against the icons. Real-desktop check still to do |
@@ -81,6 +82,7 @@ One false alarm to rule out first: `disable-user-extensions` set to `true` turns
 | `Main.layoutManager._trackedActors` (`trackFullscreen`), `_updateVisibility`, `primaryMonitor.inFullscreen`, `global.compositor.disable_unredirect` | `vendor/windows/apps/panelHover.js`, `lib/glass.js` | Top bar over full-screen windows |
 | `Main.shellDBusService._extensionsService.GetExtensionInfo` | `lib/engine.js` | Extensions window shows the originals as on |
 | GNOME's `overlay-key` handler, found with `GObject.signal_handler_find` | `modules/drawer.js` | Super key setting does nothing |
+| `PopupMenu.prototype._getPopupAnimationFromParams` (tells GNOME 51's `open({animate})` from 50's `open(PopupAnimation)`) | `lib/compat.js` | Drawer app menus animate when they should close at once, or the reverse |
 | `Clutter.Effect.vfunc_paint_node`, `Cogl.Framebuffer.blit`, stage `before-paint`/`after-paint` | `lib/glass.js` | Glass is blank or frozen: the hardest one |
 | Corners engine's shadow actor: `createShadow`, `updateShadowActorStyle` | `tools/vendor-fixups.sh`, `lib/softShadow.js` | Windows have no shadow |
 | `MonitorWorkspaceSwitcherPopup._list` as children of the popup | `modules/glass.js` | Workspace popup is solid |

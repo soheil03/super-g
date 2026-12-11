@@ -2,6 +2,17 @@
 
 Tested versions are in [docs/UPGRADING.md](docs/UPGRADING.md).
 
+## 1.18.1 - 2026-12-11
+
+### Fixed
+- The app drawer (the Super key) is smooth at 120 Hz. Measured at 2400x1600, 133%, per frame including the GPU: scrolling went from 12.8-15.0 ms to 6.0-6.4 ms (every frame was over the 8.3 ms budget, now about one in ten), opening from 21-35 ms worst frames to 10-14 ms with a 5.0-6.7 ms median, closing to 4.6-5.1 ms, and a search key from 8-36 ms of blocked shell to 0.4-2.6 ms. GNOME's own overview takes 8.8-10.5 ms a frame in the same test. The drawer looks and behaves as before.
+  - Rows out of sight are no longer painted. The list's edge fade draws through an offscreen pass, which Clutter never culls, so all 690 actors were painted every frame for about six rows on screen.
+  - The drawer is built once and kept between opens, with its glass buffers, instead of being rebuilt (16-28 ms) before each open's first frame. It is laid out unseen after start-up, so the first open only shows it.
+  - Each tile is drawn once into its own texture and reused until its hover or press changes it (same pixels at 133%).
+  - Search results and categories have a view of their own: typing no longer rebuilds "All", and results are reordered and shown in place. Moving a tile to a new parent restyled all of it. GNOME's app search index is built while idle, not on the first key (14 ms).
+  - The glass behind the drawer is blurred once per open and close, not on every frame of the animation.
+- GNOME 51: an app's menu in the drawer closes at once with the drawer again. GNOME 51 reads the old animation argument as "animate".
+
 ## 1.18.0 - 2026-12-10
 
 ### Added

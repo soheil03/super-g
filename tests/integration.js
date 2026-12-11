@@ -26,7 +26,7 @@ const button = dock?.dash?._showAppsIcon?.toggleButton;
 if (button) {
   drawer.open(dock, button); await wait(600);
   const tiles = [...drawer._tiles.entries()];
-  out.drawer = {apps: all.length, shown: drawer._visible.length, orphanTiles: tiles.filter(([, t]) => !t.button.get_parent()).length,
+  out.drawer = {apps: all.length, shown: drawer._visible.length, orphanTiles: tiles.filter(([k, t]) => !k.startsWith("alt/") && !t.button.get_parent()).length,
     usedTiles: tiles.filter(([k]) => k.startsWith("used/")).length};
   await wait(1500);
   out.drawer.tilesAfterSettling = [...drawer._tiles.values()].filter(t => t.button.get_parent()).length;

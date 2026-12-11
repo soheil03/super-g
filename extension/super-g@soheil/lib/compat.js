@@ -6,6 +6,14 @@
 
 import Clutter from 'gi://Clutter';
 import St from 'gi://St';
+import {PopupAnimation} from 'resource:///org/gnome/shell/ui/boxpointer.js';
+import {PopupMenu} from 'resource:///org/gnome/shell/ui/popupMenu.js';
+
+// GNOME 51's PopupMenu.open() and close() take {animate}; 50's take a
+// PopupAnimation. A number given to 51 reads as "animate".
+const MENU_PARAMS = !!PopupMenu.prototype._getPopupAnimationFromParams;
+export const menuAnimation = animate => (MENU_PARAMS
+    ? {animate} : animate ? PopupAnimation.FULL : PopupAnimation.NONE);
 
 const NEEDED = !St.BoxLayout.find_property('vertical');
 const {VERTICAL, HORIZONTAL} = Clutter.Orientation;

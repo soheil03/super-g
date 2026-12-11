@@ -833,8 +833,11 @@ class SuperGGlassLayer extends St.Widget {
     // chrome: the dock and the top bar, which carry icons or text that adapts
     // to the backdrop. They stay clear; everything else carries text in the
     // theme's colour and gets liquid glass's reading treatment at any size.
+    // keep: hold the blur targets while hidden, for a surface that is shown
+    // often and kept between shows (the drawer): making them again cost its
+    // first frame.
     _init({style, shapeSource = null, radius = null, track = null, smoothing = 0.5, live = true, shadow = true, guard = 1,
-        reach = NO_ROOM, thicken = 0, chrome = false}) {
+        reach = NO_ROOM, thicken = 0, chrome = false, keep = false}) {
         // Only the wallpaper copy is larger than the layer and needs clipping.
         super._init({x_expand: true, y_expand: true, clip_to_allocation: !live, reactive: false});
         this._live = live;
@@ -875,7 +878,7 @@ class SuperGGlassLayer extends St.Widget {
             this.connect('notify::mapped', () => {
                 if (this.mapped)
                     this._liftOffscreen();
-                else
+                else if (!keep)
                     this._liveEffect?.release();
             });
         this.connect('destroy', () => this._teardown());
