@@ -2,6 +2,12 @@
 
 Tested versions are in [docs/UPGRADING.md](docs/UPGRADING.md).
 
+## 1.18.2 - 2026-12-11
+
+### Fixed
+- GNOME 51: quick settings submenus (Wi-Fi, Bluetooth, power mode) close at once again when GNOME asks for no animation, for example when quick settings itself closes. GNOME 51 passes `{animate}` where 50 passed an animation number, and Super G read any object as "animate". Both forms are read now (`menuAnimates` in `lib/compat.js`), the submenus still open at Super G's quick 150 ms, and on 51 a submenu opened from the keyboard takes focus as GNOME's own does.
+- GNOME 51: with top bar menus set to switch on click only, clicking another top bar item opens its menu with GNOME 51's argument form.
+
 ## 1.18.1 - 2026-12-11
 
 ### Fixed

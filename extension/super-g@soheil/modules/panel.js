@@ -10,7 +10,6 @@ import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
-import {PopupAnimation} from 'resource:///org/gnome/shell/ui/boxpointer.js';
 
 import {Module, moduleOn} from '../lib/module.js';
 import * as Files from '../lib/files.js';
@@ -18,6 +17,7 @@ import {LiveStylesheet, engineSettings, engineChildSettings} from '../lib/styles
 import {resolve} from '../lib/themeGen.js';
 import {withAlpha} from '../lib/color.js';
 import {handOver, handBack} from '../lib/engine.js';
+import {menuAnimation, menuAnimates} from '../lib/compat.js';
 import {glassAlpha, barOverFullscreen, liquidBarLuminance} from '../lib/glass.js';
 import {stripLuminance, currentWallpaperUri, currentImage} from '../lib/wallpaper.js';
 import {luminance, onColor, mix} from '../lib/color.js';
@@ -144,7 +144,7 @@ export default class PanelModule extends Module {
             if (target && target !== menu) {
                 GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
                     if (this._menuPatched && !target.isOpen)
-                        target.open(PopupAnimation.FULL);
+                        target.open(menuAnimation(true));
                     return GLib.SOURCE_REMOVE;
                 });
             }
@@ -188,10 +188,12 @@ export default class PanelModule extends Module {
         this._quickMenuClose = this._quickMenuProto.close;
         const hold = (ms, room) => this.ext._active?.get('glass')
             ?.holdMenu(Main.panel.statusArea.quickSettings.menu._boxPointer, ms, room);
-        const time = animate => (animate !== PopupAnimation.NONE ? QUICK_MENU_MS : 0);
+        // 50 passes a PopupAnimation, 51 {animate, triggerEvent} (or a bare
+        // boolean); 51 also expects a boolean back: whether the state changed.
+        const time = given => (menuAnimates(given) ? QUICK_MENU_MS : 0);
         this._quickMenuProto.open = function (animate) {
             if (this.isOpen)
-                return;
+                return false;
             this.actor.show();
             this.isOpen = true;
             const previous = this.actor.height;
@@ -211,10 +213,13 @@ export default class PanelModule extends Module {
                 onComplete: () => (this.actor.height = -1),
             });
             this.emit('open-state-changed', true);
+            // 51's own open moves focus in when a key opened it.
+            this._maybeStartKeynav?.(typeof animate === 'object' && animate ? animate : {});
+            return true;
         };
         this._quickMenuProto.close = function (animate) {
             if (!this.isOpen)
-                return;
+                return false;
             const duration = time(animate);
             if (duration)
                 hold(duration);
@@ -229,6 +234,7 @@ export default class PanelModule extends Module {
             });
             this.isOpen = false;
             this.emit('open-state-changed', false);
+            return true;
         };
     }
 

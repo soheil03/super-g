@@ -15,6 +15,19 @@ const MENU_PARAMS = !!PopupMenu.prototype._getPopupAnimationFromParams;
 export const menuAnimation = animate => (MENU_PARAMS
     ? {animate} : animate ? PopupAnimation.FULL : PopupAnimation.NONE);
 
+// Reads what an open() or close() override was given, in either form, as
+// "animate". Both versions animate when nothing is given; 51's own code still
+// passes plain booleans in places (_setOpenedSubMenu's close(true)).
+export const menuAnimates = given => {
+    if (given === undefined || given === null)
+        return true;
+    if (typeof given === 'object')
+        return given.animate ?? true;
+    if (typeof given === 'number')
+        return given !== PopupAnimation.NONE;
+    return !!given;
+};
+
 const NEEDED = !St.BoxLayout.find_property('vertical');
 const {VERTICAL, HORIZONTAL} = Clutter.Orientation;
 const NAMES = ['_init', 'vertical', 'get_vertical', 'set_vertical'];
