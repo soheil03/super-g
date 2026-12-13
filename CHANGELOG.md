@@ -2,6 +2,12 @@
 
 Tested versions are in [docs/UPGRADING.md](docs/UPGRADING.md).
 
+## 1.18.3 - 2026-12-13
+
+### Changed
+- Development only, the extension itself is unchanged. Working notes for edits are shorter: the gotchas moved to `docs/GOTCHAS.md` and the release checklist to `docs/RELEASE.md`.
+- Porting to a new GNOME has a helper (`.claude/skills/super-g-port/`): `snapshot.sh` saves the shell's JS and stock stylesheets, and `compare.sh` lists which private names from `docs/UPGRADING.md` vanished or changed between two snapshots.
+
 ## 1.18.2 - 2026-12-11
 
 ### Fixed
