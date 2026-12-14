@@ -403,6 +403,27 @@ if 'frameWidth' not in s:
 print('corners overview shadow guarded')
 PY
 
+# Corners: no mipmapped filter on overview previews. It is an offscreen
+# effect, so every open allocated a window-sized texture per preview and
+# rebuilt its mipmaps each frame: about twice the frame time, and memory
+# jumps with many large windows.
+python3 -I - "$v/corners/patch/add_shadow_in_overview.js" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p).read()
+old = """    // Apply linear interpolation to the window preview to make it look
+    // better (there's an upstream GNOME bug causing windows to be blurry,
+    // this makes the effect less noticeable)
+    windowContainer.firstChild?.add_effect(new LinearFilterEffect());
+"""
+if old in s:
+    s = s.replace(old, "").replace(
+        "import { LinearFilterEffect } from '../effect/linear_filter_effect.js';\n", "")
+    open(p, 'w').write(s)
+assert 'LinearFilterEffect' not in s, 'corners overview filter changed upstream'
+print('corners overview filter dropped')
+PY
+
 # Lock screen: idle callbacks that outlive what they style.
 python3 -I - "$v/lockscreen/src/main" <<'PY'
 import sys

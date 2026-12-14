@@ -121,6 +121,7 @@
 - `connectObject(..., 'destroy', fn)` on the same object: its tracker disconnects `fn` before it runs. Use a plain `connect('destroy')` for "gone" flags. JS `destroy()` overrides don't run when C destroys the actor; clean up on the signal (window title fixup).
 - Drawer tiles are warmed at idle (`_warmTiles`) and mapped once offscreen: the first open's cost was icon loading at map, not building. Measure opens with `open()` time plus before-paint gap.
 - Overview backdrop glass is built once and kept in overviewGroup (`_overviewIn`), dropped on restyle (or at `hidden` if restyled while shown) and monitor changes. Building it per visit put buffer allocation and a radius-60 blur on every gesture's first frame; llvmpipe doesn't show that, a real GPU does.
+- No offscreen effect on overview window previews (vendor-fixups drops the corners engine's `LinearFilterEffect`): previews are rebuilt each open, so it allocated a window-sized texture per window per open plus mipmaps every frame. Measure overview cost with real windows open (`open_new_window` in the EVAL): an empty desktop hides per-window costs.
 - Tile art is a shared, bounded texture cache (`artTexture` in lib/iconPlate.js, keyed by gicon and pixel size), warmed at idle for the app grid, folder previews (`folderGeometry`) and drawer sizes. Overview gestures in a sandbox: emit `begin`/`update`/`end` on `Main.overview._swipeTracker`, progress 2 reaches the app grid.
 
 

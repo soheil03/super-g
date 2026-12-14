@@ -2,6 +2,11 @@
 
 Tested versions are in [docs/UPGRADING.md](docs/UPGRADING.md).
 
+## 1.18.4 - 2026-12-15
+
+### Fixed
+- Opening the overview is smooth again and no longer makes memory jump with many windows open. The window corners engine put an offscreen filter on every window preview, so each open allocated a window-sized texture per window and rebuilt its mipmaps on every frame. Measured headless at 2400x1600 with six maximized windows: the first frame went from 43 ms to 16-22 ms and the median frame from 19 ms to 12.6 ms, the same as GNOME without Super G (12.3 ms). Previews keep their rounded corners and shadows.
+
 ## 1.18.3 - 2026-12-13
 
 ### Changed
