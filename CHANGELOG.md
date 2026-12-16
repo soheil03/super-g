@@ -2,6 +2,13 @@
 
 Tested versions are in [docs/UPGRADING.md](docs/UPGRADING.md).
 
+## 1.19.0 - 2026-12-16
+
+### Added
+- Crystal, a third glass style (Appearance → Glass → Style), next to Frosted and Liquid. It is Liquid with another finish, after [Liquid Glass UI](https://github.com/bilalgursen/liquid-glass) (MIT): a thin bright line all the way round instead of a dark outline, a rim that mirrors the colours next to it, and soft shading inside the edge that gives the glass thickness. Two sliders, Reflections and Depth, and the Clear to Tinted one it shares with Liquid.
+- Crystal's menus, calendar, quick settings, drawer, banners and dialogs blur enough that words behind them can't be read, and keep white text on dark panels at 4.5:1 or better over any backdrop, at every setting of the slider. They are darker and blurrier than Liquid's. The dock and the top bar stay as clear as Liquid's.
+- Development: `tests/crystal.js`, and `tools/probe-glass.js` for the frame cost of each style. At 2400x1600 with every frame fully redrawn, the median is 7.2 ms for Crystal and 6.9 ms for Liquid.
+
 ## 1.18.4 - 2026-12-15
 
 ### Fixed

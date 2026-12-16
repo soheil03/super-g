@@ -73,6 +73,13 @@ uniform float half_kv;
 uniform float wide_ku;
 uniform float wide_kv;
 uniform float bleed_pull;
+// Crystal (0 for liquid): the full edge line, how much the rim mirrors, how
+// deep that band goes and how far it looks, and the inner shading.
+uniform float crystal;
+uniform float mirror;
+uniform float mirror_band;
+uniform float mirror_reach;
+uniform float shade;
 
 // Signed distance to a rounded rectangle whose corners are superellipses
 // (exponent 2 = circle, higher = smoother "continuous" corners).
@@ -110,6 +117,22 @@ const float LIQ_GLINT_SAT = 1.3;
 // 36% on the side walls.
 const float LIQ_CONTOUR_FLAT = 0.5;
 const float LIQ_CONTOUR_SIDE = 0.36;
+// Crystal, after Liquid Glass UI (Bilal Abdullah Gürşen, MIT, licences/): the
+// edge is lit all the way round, at least this much of its brightest, half in
+// the backdrop's colour, and the dark contour steps back behind it.
+const float CRY_EDGE_FLOOR = 0.45;
+const float CRY_EDGE_WIDTH = 1.3;
+const float CRY_EDGE_COLOUR = 0.5;
+const float CRY_CONTOUR = 0.4;
+// The mirror: how much more than its plain difference a neighbour counts, how
+// much a darker one dims, and how soft the picture is (a share of the reach).
+const float CRY_GAIN = 1.8;
+const float CRY_DIM = 0.4;
+const float CRY_SOFT = 0.25;
+// Inner shading at full depth: the walls facing the light turn away from the
+// eye and darken, and the light that came through gathers at the far wall.
+const float CRY_SHADE = 0.26;
+const float CRY_CAUSTIC = 0.12;
 `;
 
 // The live pipeline sets uniforms one float at a time (array uniforms from
@@ -199,19 +222,56 @@ if (liquid > 0.5) {
         face = mix(face, mix(lit, dim, light_text), amount);
     }
 
+    // The rim as a curved mirror: its edge looks furthest out, the look shortens
+    // with depth. What it sees counts only where it differs from what lies
+    // under the glass, so over one even backdrop there is nothing to see.
+    if (mirror > 0.0 && depth < mirror_band) {
+        float into = depth / mirror_band;
+        vec2 out_uv = n * to_uv;
+        vec2 across = vec2(-n.y, n.x) * to_uv * mirror_reach * CRY_SOFT;
+        vec2 at_rim = st + out_uv * depth;
+        vec2 m_hi = max(vec2(used_u, used_v) - to_uv, to_uv);
+        vec3 seen = vec3(0.0);
+        for (int i = 0; i < 3; i++) {
+            vec2 look = at_rim + out_uv * mirror_reach * (1.0 - into) * (0.4 + 0.3 * float(i));
+            seen += (0.25 + 0.075 * float(i)) * (0.4 * texture2D(cogl_sampler0, clamp(look, to_uv, m_hi)).rgb +
+                0.3 * texture2D(cogl_sampler0, clamp(look + across, to_uv, m_hi)).rgb +
+                0.3 * texture2D(cogl_sampler0, clamp(look - across, to_uv, m_hi)).rgb);
+        }
+        seen /= 0.975;
+        vec3 differs = (seen - b) * CRY_GAIN;
+        vec3 far_off = abs(differs);
+        float much = max(max(far_off.r, far_off.g), far_off.b);
+        vec3 hue = differs / max(much, 0.0001);
+        float show = min(much, 1.0) * mirror * (1.0 - into) * (1.0 - into);
+        face *= 1.0 - max(-hue, 0.0) * show * CRY_DIM;
+        face += max(clamp(b + hue, 0.0, 1.0) - face, 0.0) * show;
+    }
+
+    // Thickness.
+    if (shade > 0.0 && depth < h) {
+        float wall = 1.0 - depth / h;
+        wall *= wall;
+        float toward = dot(n, LIQ_KEY);
+        face *= 1.0 - shade * CRY_SHADE * wall * (0.3 + 0.7 * max(toward, 0.0));
+        face += (1.0 - face) * shade * CRY_CAUSTIC * wall * max(-toward, 0.0) * sqrt(clamp(b, 0.0, 1.0));
+    }
+
     // Under SDR the face is held below the rim.
     face *= mix(1.0, hold, smoothstep(LIQ_HOLD_EDGE, 2.0 * LIQ_HOLD_EDGE, depth));
 
     // Glint: screen-blended in the colour of what's behind, lighter and a
     // little more saturated, so over black there is none.
-    float gw = max(LIQ_GLINT_WIDTH, aa);
+    float gw = max(mix(LIQ_GLINT_WIDTH, CRY_EDGE_WIDTH, crystal), aa);
     if (glint > 0.0 && depth < gw) {
         float gx = depth / gw;
         float band = sqrt(max(1.0 - gx * gx, 0.0));
         vec3 here = texture2D(HALF_TEX, st * half_k).rgb;
         float hy = dot(here, LUMA);
         vec3 shine = sqrt(clamp(vec3(hy) + (here - hy) * LIQ_GLINT_SAT, 0.0, 1.0));
-        face = 1.0 - (1.0 - face) * (1.0 - glint * abs(dot(n, LIQ_KEY)) * band * shine);
+        shine = mix(shine, vec3(1.0), crystal * (1.0 - CRY_EDGE_COLOUR));
+        float lobes = mix(abs(dot(n, LIQ_KEY)), 1.0, crystal * CRY_EDGE_FLOOR);
+        face = 1.0 - (1.0 - face) * (1.0 - glint * lobes * band * shine);
     }
     rgb = face + (hash(px) - 0.5) * grain;
 
@@ -221,7 +281,8 @@ if (liquid > 0.5) {
     // stays darker than what's behind.
     if (contour > 0.0 && d > -aa) {
         float line = clamp(0.5 - (d - contour) / aa, 0.0, 1.0);
-        vec3 dark_edge = texture2D(SHARP_TEX, st).rgb * mix(LIQ_CONTOUR_SIDE, LIQ_CONTOUR_FLAT, n.y * n.y);
+        float dimmed = mix(LIQ_CONTOUR_SIDE, LIQ_CONTOUR_FLAT, n.y * n.y);
+        vec3 dark_edge = texture2D(SHARP_TEX, st).rgb * mix(dimmed, 1.0, crystal * (1.0 - CRY_CONTOUR));
         rgb = mix(dark_edge, clamp(rgb, 0.0, 1.0), inside / max(line, 0.0001));
         inside = line;
     }
@@ -504,7 +565,8 @@ function liquidLevels(u, sigma, passes, actor, scale) {
         while (deep > passes && small * scale / 2 ** deep < 2)
             deep--;
     }
-    const pad = u.tone.bleed > 0 ? Math.ceil(bleedPad(small) * scale) : 0;
+    // Crystal's rim looks past the bleed's ring on small glass.
+    const pad = Math.ceil(Math.max(u.tone.bleed > 0 ? bleedPad(small) : 0, u.tone.mirror > 0 ? u.tone.mirrorReach : 0) * scale);
     // The coarsest levels only feed the bleed, which is wide enough not to
     // shimmer on a moving surface: aligning to them would copy far more.
     return {half, deep, pad, align: Math.min(deep, passes + 2)};
@@ -684,6 +746,11 @@ export const LiveGlassEffect = GObject.registerClass({
         set('glint', t?.glint ?? 0);
         set('contour', t?.contour ?? 0);
         set('bleed_pull', t?.pull ?? 0);
+        set('crystal', t?.crystal ?? 0);
+        set('mirror', t?.mirror ?? 0);
+        set('mirror_band', t?.mirrorBand ?? 1);
+        set('mirror_reach', t?.mirrorReach ?? 0);
+        set('shade', t?.shade ?? 0);
     }
 
     vfunc_paint_node(node, paintContext, _flags) {
@@ -1113,12 +1180,14 @@ class SuperGGlassLayer extends St.Widget {
         };
         if (liquid) {
             const small = Math.min(...size);
-            const tone = liquidTone(s.lightText > 0.5, s.clarity, small, this._thicken, this._chrome);
+            const tone = liquidTone(s.lightText > 0.5, s.clarity, small, this._thicken, this._chrome, s.crystal);
+            // The flush top bar runs edge to edge: no rim, no contour, or
+            // they'd draw a box round the top of the screen.
+            const edged = s.rim > 0;
             Object.assign(this.uniforms, {
-                blur: liquidFrost(s.clarity, small, this._thicken), grain: LIQ_DITHER,
-                // The flush top bar runs edge to edge: no rim, no contour, or
-                // they'd draw a box round the top of the screen.
-                tone: {...tone, hold: LIQ_HOLD, glint: s.rim > 0 ? LIQ_GLINT : 0, contour: s.outline > 0 ? LIQ_CONTOUR : 0,
+                blur: liquidFrost(s.clarity, small, this._thicken, this._chrome, s.crystal), grain: LIQ_DITHER,
+                tone: {...tone, hold: LIQ_HOLD, glint: edged ? s.crystal ? CRY_GLINT : LIQ_GLINT : 0,
+                    ...crystalEdge(edged && s.crystal ? s : null, small), contour: s.outline > 0 ? LIQ_CONTOUR : 0,
                     pull: Math.min(BLEED_PULL * small, bleedPad(small))},
                 shadow: shadow ? liquidShadow(s.shadowStyle, small) : null,
                 vibrant: smooth(LIQ_SMALL, LIQ_BIG, small) * LIQ_SHADOW_VIBRANT,
@@ -1164,6 +1233,25 @@ const LIQ_GLINT = 0.5;
 // Points: just outside the face.
 const LIQ_CONTOUR = 0.75;
 const LIQ_DITHER = 1 / 255;
+// Crystal's brighter edge, and its mirror: the band goes this far in (a share
+// of half the short side, at most so many points: it must end in a panel's
+// padding, not under its text), and looks this far out.
+const CRY_GLINT = 0.8;
+const CRY_BAND = 0.58;
+const CRY_BAND_MAX = 22;
+const CRY_REACH = 0.55;
+const CRY_REACH_MIN = 24;
+const CRY_REACH_MAX = 64;
+
+function crystalEdge(style, small) {
+    if (!style)
+        return {crystal: 0, mirror: 0, mirrorBand: 1, mirrorReach: 0, shade: 0};
+    return {
+        crystal: 1, mirror: style.reflection, shade: style.depth,
+        mirrorBand: Math.min(CRY_BAND * small / 2, CRY_BAND_MAX),
+        mirrorReach: Math.min(Math.max(CRY_REACH * small, CRY_REACH_MIN), CRY_REACH_MAX),
+    };
+}
 // Where the clarity slider sits on Apple's regular glass: the schema's
 // default. Below it the glass goes towards clear, above towards tinted.
 const LIQ_REGULAR_AT = 0.3;
@@ -1182,6 +1270,16 @@ const LIQ_BANDS = {
     dark: {clear: [0.03, 0.7, 0.92], regular: [0.08, 0.49, 0.6], tinted: [0.08, 0.42, 0.8]},
 };
 
+// Crystal's panels, which carry text: the band holds the text's contrast over
+// any backdrop, and keeps more colour than Apple's so that it isn't grey.
+const CRY_BANDS = {
+    light: {clear: [0.66, 1.0, 0.95], regular: [0.74, 1.0, 0.8], tinted: [0.86, 1.0, 0.5]},
+    dark: {clear: [0.05, 0.42, 0.95], regular: [0.07, 0.38, 0.85], tinted: [0.08, 0.32, 0.8]},
+};
+// Their frost, in points on small and big panels: what's behind is colour and
+// shape, never words. Tinted multiplies it.
+const CRY_FROST = {small: 11, big: 14, tinted: 1.5};
+
 // Frost in points: chrome 4.5, big panels 8.5 at regular; clear 0.35 of
 // that (0.65 still frosted text behind past reading), tinted 2.2 times
 // (about 18.7 on a big panel), as macOS 27's slider.
@@ -1190,8 +1288,10 @@ const LIQ_FROST = {chrome: 4.5, panel: 8.5, clear: 0.35, tinted: 2.2};
 // What sits over a dim (a folder dialog) goes half way towards tinted.
 const clarityWith = (clarity, thicken) => clarity + (1 - clarity) * thicken * 0.5;
 
-function liquidFrost(clarity, small, thicken = 0) {
+export function liquidFrost(clarity, small, thicken = 0, chrome = false, crystal = false) {
     const t = clarityWith(clarity, thicken);
+    if (crystal && !chrome)
+        return lerp(CRY_FROST.small, CRY_FROST.big, smooth(LIQ_SMALL, 320, small)) * lerp(1, CRY_FROST.tinted, t);
     const regular = lerp(LIQ_FROST.chrome, LIQ_FROST.panel, smooth(48, 320, small));
     return t <= LIQ_REGULAR_AT ? regular * lerp(LIQ_FROST.clear, 1, t / LIQ_REGULAR_AT)
         : regular * lerp(1, LIQ_FROST.tinted, (t - LIQ_REGULAR_AT) / (1 - LIQ_REGULAR_AT));
@@ -1225,8 +1325,8 @@ function faceFor(target, y, dark, fade) {
 // dark: dark glass (light text); clarity 0-1; small: the short side.
 // chrome: the dock, the top bar and its islands take the surface band
 // whatever their height: Apple's small-control band is for buttons.
-export function liquidTone(dark, clarity, small, thicken = 0, chrome = false) {
-    const bands = LIQ_BANDS[dark ? 'dark' : 'light'];
+export function liquidTone(dark, clarity, small, thicken = 0, chrome = false, crystal = false) {
+    const bands = (crystal && !chrome ? CRY_BANDS : LIQ_BANDS)[dark ? 'dark' : 'light'];
     const sm = dark || chrome ? 0 : 1 - smooth(48, LIQ_SMALL, small);
     const regular = bands.small ? lerpAll(bands.regular, bands.small, sm) : bands.regular;
     const tinted = bands.small ? lerpAll(bands.tinted, bands.small, sm) : bands.tinted;
@@ -1237,7 +1337,7 @@ export function liquidTone(dark, clarity, small, thicken = 0, chrome = false) {
     // Brightness is fitted to the totals (macOS 27.2's dark band was measured
     // over flat colours, bleed and all); chroma is the face's own factor, as
     // Apple's inputs give it, and the bleed brings the surroundings' on top.
-    return {lo: faceFor(black, 0, dark, bleed), hi: faceFor(white, 1, dark, bleed), chroma, bleed};
+    return {lo: faceFor(black, 0, dark, bleed), hi: faceFor(white, 1, dark, bleed), black, white, chroma, bleed};
 }
 
 // Continuous corners: an exponent-3 superellipse at 1.375 times the radius.
@@ -1288,7 +1388,7 @@ export function liquidBarLuminance(wall, settings, iface, height) {
 // its tint over it.
 export function darkGlassFace(y, c, settings, small) {
     if (isLiquid(settings)) {
-        const {lo, hi} = liquidTone(true, settings.get_double('glass-clarity'), small);
+        const {lo, hi} = liquidTone(true, settings.get_double('glass-clarity'), small, 0, false, isCrystal(settings));
         return Math.min(Math.max(lo + (hi - lo) * y, 0), 1);
     }
     const alpha = glassAlpha(c, settings);
@@ -1306,7 +1406,9 @@ const MATERIALS = {
     'ultra-thick': {tint: 0.84, blur: 56, saturation: 1.3},
 };
 
-const isLiquid = settings => settings.get_string('glass-style') === 'liquid';
+// Crystal is liquid glass with another finish: it shares the whole live path.
+const isLiquid = settings => settings.get_string('glass-style') !== 'frosted';
+const isCrystal = settings => settings.get_string('glass-style') === 'crystal';
 
 // Liquid glass has one control, as on Apple's: clarity, from clear (the bevel
 // and what's behind carry it) to tinted (calmer, for reading). Live liquid
@@ -1356,6 +1458,9 @@ export function glassStyle(c, settings) {
         lightText: c.dark ? 1 : 0,
         lens: isLiquid(settings) ? 1 : settings.get_double('glass-refraction') * 12,
         liquid: isLiquid(settings),
+        crystal: isCrystal(settings),
+        reflection: settings.get_double('glass-reflection'),
+        depth: settings.get_double('glass-depth'),
         shadow: surfaceShadow(settings.get_string('shadow-style'), c.dark),
         shadowStyle: settings.get_string('shadow-style'),
         clarity: settings.get_double('glass-clarity'),

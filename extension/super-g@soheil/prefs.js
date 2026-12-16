@@ -15,7 +15,7 @@ const GLASS_MATERIALS = [['ultra-thin', 'Ultra thin'], ['thin', 'Thin'], ['regul
     ['thick', 'Thick'], ['ultra-thick', 'Ultra thick'], ['custom', 'Custom']];
 const ICON_SHAPES = [['off', 'As the icon pack draws them'], ['squircle', 'Squircle'], ['circle', 'Circle'], ['rounded', 'Rounded square']];
 const ICON_PLATES = [['auto', 'Tiles keep their colour'], ['neutral', 'One neutral tile for all']];
-const GLASS_STYLES = [['frosted', 'Frosted'], ['liquid', 'Liquid']];
+const GLASS_STYLES = [['frosted', 'Frosted'], ['liquid', 'Liquid'], ['crystal', 'Crystal']];
 const PALETTES = [['graphite', 'Graphite neutral'], ['catppuccin', 'Catppuccin-tuned'],
     ['stone', 'Warm stone'], ['slate', 'Cool slate']];
 const ACCENTS = [['auto', 'Palette default'], ['blue', 'Blue'], ['lavender', 'Lavender'],
@@ -135,9 +135,9 @@ function sliderRow(settings, key, title, [low, high]) {
     return track(settings, key, row);
 }
 
-// Rows that belong to one glass style only.
-function forStyle(settings, style, rows) {
-    const sync = () => rows.forEach(r => (r.visible = settings.get_string('glass-style') === style));
+// Rows that belong to some glass styles only.
+function forStyle(settings, styles, rows) {
+    const sync = () => rows.forEach(r => (r.visible = styles.includes(settings.get_string('glass-style'))));
     settings.connect('changed::glass-style', sync);
     sync();
     return rows;
@@ -279,10 +279,14 @@ export default class SuperGPrefs extends ExtensionPreferences {
                 comboRow(s, 'title-weight', 'Title weight', WEIGHTS, {int: true}),
             ], 'Open apps pick up window changes after a restart.'),
             group('Glass', [
-                comboRow(s, 'glass-style', 'Style', GLASS_STYLES, {subtitle: 'Liquid bends what is behind through a curved edge'}),
+                comboRow(s, 'glass-style', 'Style', GLASS_STYLES, {subtitle: 'Liquid bends what is behind through a curved edge. Crystal adds a bright edge, reflections and calmer panels'}),
                 comboRow(s, 'glass-tone', 'Tone', GLASS_TONES, {subtitle: 'Adaptive: dark glass, and menus, quick settings and banners over something bright turn light'}),
-                ...forStyle(s, 'liquid', [sliderRow(s, 'glass-clarity', 'Look', ['Clear', 'Tinted'])]),
-                ...forStyle(s, 'frosted', [
+                ...forStyle(s, ['liquid', 'crystal'], [sliderRow(s, 'glass-clarity', 'Look', ['Clear', 'Tinted'])]),
+                ...forStyle(s, ['crystal'], [
+                    sliderRow(s, 'glass-reflection', 'Reflections', ['None', 'Strong']),
+                    sliderRow(s, 'glass-depth', 'Depth', ['Flat', 'Thick']),
+                ]),
+                ...forStyle(s, ['frosted'], [
                 comboRow(s, 'glass-material', 'Thickness', GLASS_MATERIALS, {subtitle: 'How much the glass hides what is behind it'}),
                 spinRow(s, 'glass-refraction', 'Edge refraction', {lower: 0, upper: 1, step: 0.05, digits: 2,
                     subtitle: 'How much the rim bends what is behind it'}),
