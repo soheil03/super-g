@@ -24,6 +24,18 @@
       <default>96</default>
       <summary>Icon size in the app grid and its folders (0: GNOME's own, at most 64)</summary>
     </key>
+    <key name="folder-columns" type="s">
+      <choices>
+        <choice value="auto"/>
+        <choice value="3"/>
+        <choice value="4"/>
+        <choice value="5"/>
+        <choice value="6"/>
+        <choice value="7"/>
+      </choices>
+      <default>'auto'</default>
+      <summary>Columns in an open folder (auto: 3 to 7, by the number of apps)</summary>
+    </key>
     <key name="icon-shape" type="s">
       <choices>
         <choice value="off"/>

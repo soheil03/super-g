@@ -10,6 +10,7 @@ import Shell from 'gi://Shell';
 import St from 'gi://St';
 import * as AppDisplay from 'resource:///org/gnome/shell/ui/appDisplay.js';
 import * as BoxPointer from 'resource:///org/gnome/shell/ui/boxpointer.js';
+import * as Layout from 'resource:///org/gnome/shell/ui/layout.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as ModalDialog from 'resource:///org/gnome/shell/ui/modalDialog.js';
 import * as OsdWindow from 'resource:///org/gnome/shell/ui/osdWindow.js';
@@ -257,7 +258,9 @@ export default class GlassModule extends Module {
         this.connect(Main.overview, 'showing', () => this._overviewIn());
         this.connect(Main.overview, 'hidden', () => this._overviewOut());
         this.connect(Main.layoutManager, 'monitors-changed', () => {
-            if (!Main.overview.visible)
+            if (Main.overview.visible)
+                this._overviewStale = !!this._overview;
+            else
                 this._dropOverview();
         });
 
@@ -422,9 +425,10 @@ export default class GlassModule extends Module {
             const {background_color: _shade, ...rest} = params;
             return Clutter.Actor.prototype.ease.call(dialog, rest);
         };
-        const monitor = Main.layoutManager.primaryMonitor;
-        const wash = new St.Widget({x: monitor.x, y: monitor.y, width: monitor.width, height: monitor.height, opacity: 0,
-            style: this._washStyle()});
+        // It outlives a change of monitors: fixed to the box it was built with,
+        // it later covered a strip of the moved screen only.
+        const wash = new St.Widget({opacity: 0, style: this._washStyle()});
+        wash.add_constraint(new Layout.MonitorConstraint({primary: true}));
         dialog.get_parent().insert_child_below(wash, glass);
         const show = open => {
             wash.ease({opacity: open ? 255 : 0, duration: 200, mode: Clutter.AnimationMode.EASE_OUT_QUAD});

@@ -309,6 +309,8 @@ export default class SuperGPrefs extends ExtensionPreferences {
                 spinRow(s, 'icon-scale', 'Icon size on the plate', {lower: 0.5, upper: 1, step: 0.02, digits: 2}),
                 spinRow(s, 'app-grid-icon-size', 'App grid icon size', {lower: 0, upper: 128, step: 8,
                     subtitle: 'In the overview\'s app grid and folders; 0 keeps GNOME\'s'}),
+                comboRow(s, 'folder-columns', 'Folder columns', [['auto', 'Automatic'], ['3', '3'], ['4', '4'], ['5', '5'], ['6', '6'], ['7', '7']],
+                    {subtitle: 'Automatic grows an open folder with the number of apps in it'}),
             ]),
             group('Apply to', [
                 switchRow(s, 'theme-gtk', 'GTK apps', 'GTK4, libadwaita and GTK3 apps, including Flatpaks'),

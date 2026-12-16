@@ -1326,7 +1326,7 @@ class SuperGGlassLayer extends St.Widget {
                 Object.assign(this.uniforms, {blur: Math.max(VEIL_FROST, controlFrost(s.clarity)), lens: 0, rimDepth: 0, shadow: null, feather: VEIL_FEATHER, tone: VEIL_TONE});
         } else if (s.liquid) {
             // The overview's wallpaper backdrop keeps the static glass it had.
-            Object.assign(this.uniforms, {blur: Math.max(s.blur * 1.6, 11), rim: 1,
+            Object.assign(this.uniforms, {blur: Math.max(s.blur * 1.6, 11),
                 tint: [...s.tint.slice(0, 3), Math.max(this.uniforms.tint[3], s.lightText ? 0.06 : 0.15)]});
         }
         if (this._effect)

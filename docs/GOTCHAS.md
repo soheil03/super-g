@@ -140,3 +140,8 @@
 - Clip the veil to the monitor: blurring past the screen's edge leaves a dark band there.
 - Light glass needs its own class (`super-g-cc-light`): `super-g-light` is only set by the adaptive tone, so `glass-tone=theme` left white text on light glass.
 - macOS 27's Control Center, measured at 2x (supersedes the white line above): the edge is light added to the glass (about +0.44, gone within 1 pt), the lens about 12 pt deep and looking past the centre line, backdrop luma 78/119/177 shows as 85/99/150 with 1.2 times the chroma, next to no drop shadow.
+- Folder pages (`lib/appGrid.js`): IconGrid's cells are square at the tiles' *minimum* size, so a two-line name overflows its cell; the difference goes into `row_spacing`, measured with `get_preferred_height(cell)`. Set `_fixedCols`/`_fixedRows` in `FolderView._loadApps`, before the apps are dealt to pages; after a later change call `view._redisplay()`. The arrows' strips come from `_appGridLayout._getIndicatorsWidth`.
+- Anything placed at a monitor's box and kept needs `Layout.MonitorConstraint` or `monitors-changed`: the folder wash kept its first box and later covered 120 px of a moved screen.
+- `GlassLayer({live: false})` (the overview's backdrop) ignores most edge settings; it must not force a `rim`, or the whole screen gets an edge line.
+- At shutdown `Main.panel` and the tray are destroyed first, then main.js's nested loop still fires timeouts. `Module.halt()` runs on uiGroup's `destroy`; a `global` `shutdown` handler of ours would come after that loop. A `PowerToggle already disposed` line there is GNOME's own.
+- `Clutter.Text.cursor_visible = false` also hides the selection: `lib/cursorBlink.js` stays solid while text is selected.

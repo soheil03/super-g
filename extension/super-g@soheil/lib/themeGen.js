@@ -466,6 +466,8 @@ ${rule('.overview-tile:focus', `box-shadow: inset 0 0 0 2px ${withAlpha(c.accent
 ${tileStates('.app-folder')}
 ${rule('.page-indicator .page-indicator-icon', `background-color: ${c.fg};`)}
 ${rule('.page-navigation-arrow', `background-color: ${withAlpha(c.fg, 0.12)}; color: ${c.fg};`)}` : ''}
+${rule('.overview-tile .notification-badge', `background-color: #ff3b30; color: #ffffff; font-weight: 600; border: none; border-radius: 999px;
+  padding: 1px 6px; margin: 4px 6px 0 0; text-shadow: none; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);`)}
 ${rule('.app-folder', `background-color: ${withAlpha(c.fg, dark ? 0.1 : 0.07)}; color: ${c.fg}; box-shadow: inset 0 0 0 1px ${withAlpha(c.fg, 0.08)}; border-radius: 26px;`)}
 ${rule('.app-folder:hover, .app-folder:focus', `background-color: ${withAlpha(c.fg, dark ? 0.16 : 0.12)};`)}
 ${rule('.app-folder.super-g-plated', 'background-color: transparent; box-shadow: none;')}
@@ -473,10 +475,19 @@ ${tileStates('.app-folder.super-g-plated')}
 ${rule('.super-g-folder-plate', `background-color: ${withAlpha(c.fg, dark ? 0.16 : 0.1)}; box-shadow: inset 0 0 0 1px ${withAlpha(c.fg, dark ? 0.12 : 0.08)};`)}
 ${rule('.app-folder-dialog', `background-color: ${opts.glass ? 'transparent' : withAlpha(c.window, 0.94)}; color: ${c.fg}; border-radius: 32px; border: none; box-shadow: ${opts.glass ? 'none' : `inset 0 0 0 1px ${withAlpha(c.fg, 0.08)}`};`)}
 ${opts.glass ? rule('.app-folder-dialog-container', 'background-color: transparent;') : ''}
-${rule('.app-folder-dialog .overview-tile', 'padding: 6px;')}
-${rule('.app-folder-dialog .icon-button, .app-folder-dialog .icon-button StIcon', `color: ${c.fg};`)}
-${rule('.app-folder-dialog .icon-button', `background-color: ${tile}; border: none; box-shadow: none;`)}
-${rule('.app-folder-dialog .icon-button:hover, .app-folder-dialog .icon-button:focus', `background-color: ${c.controlHover}; box-shadow: none !important;`)}
+${rule('.app-folder-dialog', 'padding: 0;')}
+${rule('.app-folder-dialog .icon-grid', 'page-padding-top: 14px; page-padding-bottom: 12px; page-padding-left: 0; page-padding-right: 0;')}
+${rule('.app-folder-dialog .overview-tile', 'padding: 8px 4px 6px; border-radius: 20px;')}
+${rule('.app-folder-dialog .folder-name-container', 'padding: 18px 18px 0;')}
+${rule('.app-folder-dialog .folder-name-container .folder-name-label, .app-folder-dialog .folder-name-container .folder-name-entry', 'font-size: 15pt; font-weight: 700;')}
+${rule('.app-folder-dialog .page-indicators', 'margin-bottom: 16px;')}
+${rule('.app-folder-dialog .page-indicator', 'padding: 4px 5px;')}
+${rule('.app-folder-dialog .page-indicator .page-indicator-icon', 'width: 7px; height: 7px;')}
+${rule('.app-folder-dialog .page-navigation-arrow', `background-color: transparent; color: ${withAlpha(c.fg, 0.6)}; padding: 8px; margin: 0; border-radius: 999px;`)}
+${rule('.app-folder-dialog .page-navigation-arrow:hover', `background-color: ${withAlpha(c.fg, 0.12)}; color: ${c.fg};`)}
+${rule('.app-folder-dialog .icon-button, .app-folder-dialog .icon-button StIcon', `color: ${withAlpha(c.fg, 0.6)};`)}
+${rule('.app-folder-dialog .icon-button', 'background-color: transparent; border: none; box-shadow: none; padding: 8px;')}
+${rule('.app-folder-dialog .icon-button:hover, .app-folder-dialog .icon-button:focus', `background-color: ${c.controlHover}; color: ${c.fg}; box-shadow: none !important;`)}
 ${rule('.app-folder-dialog .icon-button:checked', `background-color: ${c.accent}; color: ${c.accentFg};`)}
 ${rule('.app-folder-dialog .folder-name-entry', `color: ${c.fg}; background-color: ${tile};`)}
 ${rule('.app-folder-dialog .overview-tile, .app-folder-dialog .folder-name-label', `color: ${c.fg}; text-shadow: none;`)}

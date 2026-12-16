@@ -126,8 +126,11 @@ export default class ControlModule extends Module {
 
     // GNOME adds its indicators asynchronously; background apps come last.
     _ready() {
-        const {_system, _backgroundApps} = Main.panel.statusArea.quickSettings;
-        if (_system && _backgroundApps)
+        const quickSettings = Main.panel.statusArea.quickSettings;
+        // Gone when the shell shuts down, which is before this module stops.
+        if (!quickSettings)
+            return false;
+        if (quickSettings._system && quickSettings._backgroundApps)
             return true;
         this.later('build', RETRY_MS, () => this._prepare());
         return false;

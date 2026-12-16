@@ -145,6 +145,7 @@ export default class SuperG extends Extension {
                 this._sync();
         });
         this._sessionId = Main.sessionMode.connect('updated', () => this._sync());
+        this._goneId = Main.layoutManager.uiGroup.connect('destroy', () => this._active?.forEach(module => module.halt()));
         this._conflictsId = global.settings.connect('changed::enabled-extensions', () => this._checkConflicts());
         this._sync();
         // After the modules: what they take over is remembered and can be handed
@@ -201,6 +202,7 @@ export default class SuperG extends Extension {
         this._settings.disconnect(this._settingsId);
         Main.sessionMode.disconnect(this._sessionId);
         global.settings.disconnect(this._conflictsId);
+        Main.layoutManager.uiGroup.disconnect(this._goneId);
         // In the listed order, not the order of the map: a lock cycle reshuffles that.
         for (const name of Object.keys(MODULES).reverse()) {
             if (this._active.has(name))

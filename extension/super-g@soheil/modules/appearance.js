@@ -13,6 +13,7 @@ import {Module, moduleOn} from '../lib/module.js';
 import * as Files from '../lib/files.js';
 import * as Gen from '../lib/themeGen.js';
 import * as NotificationStack from '../lib/notificationStack.js';
+import * as CursorBlink from '../lib/cursorBlink.js';
 import {shellDark, adaptiveTone} from '../lib/glass.js';
 
 const UBUNTU_SHELL = 'org.gnome.shell.ubuntu';
@@ -73,11 +74,13 @@ export default class AppearanceModule extends Module {
                 this.later('shell', 100, () => this._applyShell());
         });
         NotificationStack.enable();
+        CursorBlink.enable();
         this._applyAll();
     }
 
     disable() {
         NotificationStack.disable();
+        CursorBlink.disable();
         this.cleanup();
         this._syncShellScheme(false);
         this._unloadShell();

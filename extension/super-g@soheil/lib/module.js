@@ -55,6 +55,13 @@ export class Module {
         for (const [obj, id] of this._signals)
             obj.disconnect(id);
         this._signals = [];
+        this.halt();
+    }
+
+    // Nothing more runs later. On its own when the shell goes down: its last
+    // main loop still fires timers, at actors that are gone.
+    halt() {
+        this.stopped = true;
         for (const id of this._timers.values())
             GLib.source_remove(id);
         this._timers.clear();

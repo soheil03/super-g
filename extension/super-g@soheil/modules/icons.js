@@ -144,7 +144,7 @@ export default class IconsModule extends Module {
         this.connect(St.Settings.get(), 'notify::color-scheme', () => this.later('icons', 100, () => this._refresh()));
         this._grid = new AppGridLook(this.settings);
         this._grid.enable();
-        for (const key of ['app-grid-icon-size', 'icon-shape'])
+        for (const key of ['app-grid-icon-size', 'icon-shape', 'folder-columns'])
             this.connect(this.settings, `changed::${key}`, () => this.later('grid', 100, () => this._grid.apply()));
         // A new icon theme draws new art and shapes.
         this.connect(St.TextureCache.get_default(), 'icon-theme-changed', () => this.later('icons', 100, () => {

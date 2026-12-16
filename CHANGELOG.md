@@ -2,6 +2,22 @@
 
 Tested versions are in [docs/UPGRADING.md](docs/UPGRADING.md).
 
+## 1.21.0 - 2026-12-16
+
+### Added
+- The text cursor blinks in the app drawer's search and the shell's other text fields, following GNOME's own cursor-blink setting. The shell draws a solid one.
+- Folder columns (Appearance → App icons): Automatic, or 3 to 7.
+- Development: `tests/folders.js`.
+
+### Changed
+- Open app folders are laid out anew. The page grows with the folder, from 3x3 to 7x3, so twenty apps fit on one page instead of three. Names on two lines have their own room and no longer run into the icons below. The title, pencil, page arrows and dots are smaller and quieter, and the pencil no longer looks pressed when a folder opens.
+- Notification counters on app icons in the app grid and its folders look like the dock's.
+
+### Fixed
+- After a monitor was added or moved, a folder's shade could cover only a strip of the screen, seen as a dark band at the top.
+- The overview's backdrop no longer has a bright line along the screen's edges.
+- Delayed work no longer runs while the shell shuts down, where it could end in an error at logout.
+
 ## 1.20.0 - 2026-12-16
 
 ### Added
