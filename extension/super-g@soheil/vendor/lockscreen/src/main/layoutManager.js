@@ -1,20 +1,25 @@
 import Clutter from 'gi://Clutter';
 import GObject from 'gi://GObject';
+import St from 'gi://St';
 import { CUPERTINO_PROMPT_VERTICAL_FRACTION } from './constants.js';
 
 const NOTIF_MIN_TOP_MARGIN_FRACTION = 0.1;
 const MESSAGE_PROMPT_GAP = 48;
 const SWITCH_USER_MARGIN = 24;
+// Under the avatar's top: the password row and a message of two lines, clear of
+// the screen's edge. Fixed, so nothing jumps when a message comes.
+const PROMPT_ROOM = 184;
 
 export const WackLayout = GObject.registerClass(
 class WackLayout extends Clutter.LayoutManager {
-    _init(extension, stack, notifications, switchUserButton, messageContainer = null) {
+    _init(extension, stack, notifications, switchUserButton, messageContainer = null, authIndicator = null) {
         super._init();
         this._extension = extension;
         this._stack = stack;
         this._notifications = notifications;
         this._switchUserButton = switchUserButton;
         this._messageContainer = messageContainer;
+        this._authIndicator = authIndicator;
     }
 
     vfunc_get_preferred_width(_container, forHeight) {
@@ -57,7 +62,9 @@ class WackLayout extends Clutter.LayoutManager {
             }
 
             const anchorH = Math.floor(wellH * 1.3);
-            stackY = Math.floor(height * CUPERTINO_PROMPT_VERTICAL_FRACTION) - anchorH;
+            const scale = St.ThemeContext.get_for_stage(global.stage).scale_factor;
+            stackY = Math.min(Math.floor(height * CUPERTINO_PROMPT_VERTICAL_FRACTION) - anchorH,
+                height - PROMPT_ROOM * scale);
         } else {
             stackY = Math.min(
                 Math.floor(height / 3.0),
@@ -93,6 +100,14 @@ class WackLayout extends Clutter.LayoutManager {
 
                 this._messageContainer.allocate(msgBox);
             }
+        }
+
+        if (this._authIndicator?.visible) {
+            const [, , natWidth, natHeight] = this._authIndicator.get_preferred_size();
+            const isRTL = this._authIndicator.get_text_direction() === Clutter.TextDirection.RTL;
+            const x1 = isRTL ? box.x2 - natWidth - SWITCH_USER_MARGIN : box.x1 + SWITCH_USER_MARGIN;
+            const y1 = box.y2 - natHeight - SWITCH_USER_MARGIN;
+            this._authIndicator.allocate(new Clutter.ActorBox({x1, y1, x2: x1 + natWidth, y2: y1 + natHeight}));
         }
 
         // Allocate switch user button if present

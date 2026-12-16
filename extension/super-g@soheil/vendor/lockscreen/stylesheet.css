@@ -186,6 +186,28 @@
     spacing: 9px !important;
 }
 
+/* Super G: GNOME 51 centres the field between two equal slots, so the row is
+   wider, and its margins ate the row's height (the field was 18 px tall).
+   Its gap above the avatar is not ours either. */
+.wack-cupertino-prompt .login-dialog-prompt-layout,
+.wack-cupertino-prompt.login-dialog-prompt-layout {
+    width: 340px !important;
+}
+
+.wack-cupertino-rest .login-dialog-prompt-layout,
+.wack-cupertino-prompt .login-dialog-prompt-layout {
+    margin-top: 0 !important;
+}
+
+.wack-cupertino-prompt .login-dialog-prompt-entry-area {
+    margin: 0 8px !important;
+}
+
+.wack-cupertino-prompt .login-dialog-button-box .login-dialog-button {
+    margin-top: 0 !important;
+    margin-bottom: 0 !important;
+}
+
 .wack-cupertino-prompt .login-dialog-button-box {
     padding: 0.0875em 0.85em !important;
     height: 34px !important;

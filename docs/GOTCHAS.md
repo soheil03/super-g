@@ -151,3 +151,8 @@
 - A message's bottom margin is inside its wrapper's allocation: `lib/notificationStack.js` has to take it off, or the stack's peeking strips are clipped away.
 - Offscreen effects on a magnified dock icon draw at its resting size and look pixelated. Change opacity instead.
 - `--mode=ubuntu` sandboxes run Desktop Icons NG, which catches drops on the desktop. `shell-test.sh` gives them a Desktop of their own. Trash tests need a sandbox on the home folder's disk.
+- GNOME 51's unlock dialog groups its bottom buttons (`_bottomButtonGroup`), adds `_authIndicatorButton` and calls `_clock.selectAuthHint()`. WACK's layout must allocate every child, and its prompt needs 51's entry-area margins undone or the field is 18 px high.
+- Removing and re-adding an actor shows it again: `vendor/windows/apps/calendar.js` keeps the date menu's visibility, or it turns up on the lock screen.
+- Lock screen shots in a sandbox are black once the idle lightbox fades in: `tests/lockscreen.js` calls `lightOff()`. Wait for the extension's `_queue` before and after locking. The prompt there runs the real PAM stack, face sign-in (camera) included.
+- A sandbox that quits while locked logs `incorrect pop` from GNOME's own `popModal`.
+- Glyphs have no distance field: `lib/clockGlass.js` finds the bevel by averaging the mask. Rings of taps band; a sunflower doesn't.

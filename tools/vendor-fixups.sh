@@ -1064,3 +1064,127 @@ if 'gi://Blur unusable' not in s:
     open(p, 'w').write(s)
 print('lock screen blur fallback patched')
 PY
+# Lock screen on GNOME 51: its dialog keeps the switch-user and login-options
+# buttons in a group of their own, tells the clock how to sign in, and lays the
+# password row out round a centred field. Plus what we add to WACK's clock.
+python3 -I - "$v/lockscreen" "$v/windows/apps/calendar.js" <<'PY'
+import sys
+root, calendar = sys.argv[1:]
+def patch(path, done, pairs, what):
+    s = open(path).read()
+    if done in s:
+        return
+    for old, new in pairs:
+        assert s.count(old) == 1, what + ' changed upstream'
+        s = s.replace(old, new)
+    open(path, 'w').write(s)
+
+patch(root + '/extension.js', '_dialogGone', [
+    ("""        this._dialog = dialog;
+        this._originalClock""", """        this._dialog = dialog;
+        // GNOME destroys the dialog at unlock, before this engine stops.
+        this._dialogGone = false;
+        dialog.connect('destroy', () => (this._dialogGone = true));
+        this._originalClock"""),
+    ("""                dialog._otherUserButton,
+                this._messageManager.scrollView
+""", """                dialog._bottomButtonGroup ?? dialog._otherUserButton,
+                this._messageManager.scrollView,
+                dialog._authIndicatorButton ?? null
+"""),
+    ("""        const wrapped = () => {
+            const result =""", """        const wrapped = () => {
+            if (this._dialogGone) {
+                this._idleSources?.delete(id);
+                return GLib.SOURCE_REMOVE;
+            }
+            const result ="""),
+], 'lock screen extension')
+
+patch(root + '/src/main/layoutManager.js', '_authIndicator', [
+    ("messageContainer = null) {", "messageContainer = null, authIndicator = null) {"),
+    ("""        this._messageContainer = messageContainer;
+    }""", """        this._messageContainer = messageContainer;
+        this._authIndicator = authIndicator;
+    }"""),
+    ("const SWITCH_USER_MARGIN = 24;", """const SWITCH_USER_MARGIN = 24;
+// Under the avatar's top: the password row and a message of two lines, clear of
+// the screen's edge. Fixed, so nothing jumps when a message comes.
+const PROMPT_ROOM = 184;"""),
+    ("stackY = Math.floor(height * CUPERTINO_PROMPT_VERTICAL_FRACTION) - anchorH;",
+     """const scale = St.ThemeContext.get_for_stage(global.stage).scale_factor;
+            stackY = Math.min(Math.floor(height * CUPERTINO_PROMPT_VERTICAL_FRACTION) - anchorH,
+                height - PROMPT_ROOM * scale);"""),
+    ("import GObject from 'gi://GObject';\n", "import GObject from 'gi://GObject';\nimport St from 'gi://St';\n"),
+    ("        // Allocate switch user button if present", """        if (this._authIndicator?.visible) {
+            const [, , natWidth, natHeight] = this._authIndicator.get_preferred_size();
+            const isRTL = this._authIndicator.get_text_direction() === Clutter.TextDirection.RTL;
+            const x1 = isRTL ? box.x2 - natWidth - SWITCH_USER_MARGIN : box.x1 + SWITCH_USER_MARGIN;
+            const y1 = box.y2 - natHeight - SWITCH_USER_MARGIN;
+            this._authIndicator.allocate(new Clutter.ActorBox({x1, y1, x2: x1 + natWidth, y2: y1 + natHeight}));
+        }
+
+        // Allocate switch user button if present"""),
+], 'lock screen layout')
+
+patch(root + '/src/main/wackClock.js', 'selectAuthHint', [
+    ("""        _updateHint() {
+            this._hint.text = this._seat""", """        _updateHint() {
+            this._hint.text = this._authHint || (this._seat"""),
+    ("""                : shellGettext('Click or press a key to unlock');
+        }
+""", """                : shellGettext('Click or press a key to unlock'));
+        }
+
+        // GNOME 51's dialog calls this when the way to sign in changes.
+        selectAuthHint(hint) {
+            this._authHint = hint;
+            this._updateHint();
+        }
+"""),
+    ("            this._time.set_style(tone);", """            this.luminance = y;
+            // lib/clockGlass.js draws the digits its own way.
+            this._time.set_style(this.timeStyle?.(y, tone) ?? tone);"""),
+], 'lock screen clock')
+
+patch(root + '/stylesheet.css', 'Super G: GNOME 51', [
+    (""".wack-cupertino-prompt .login-dialog-button-box {
+""", """/* Super G: GNOME 51 centres the field between two equal slots, so the row is
+   wider, and its margins ate the row's height (the field was 18 px tall).
+   Its gap above the avatar is not ours either. */
+.wack-cupertino-prompt .login-dialog-prompt-layout,
+.wack-cupertino-prompt.login-dialog-prompt-layout {
+    width: 340px !important;
+}
+
+.wack-cupertino-rest .login-dialog-prompt-layout,
+.wack-cupertino-prompt .login-dialog-prompt-layout {
+    margin-top: 0 !important;
+}
+
+.wack-cupertino-prompt .login-dialog-prompt-entry-area {
+    margin: 0 8px !important;
+}
+
+.wack-cupertino-prompt .login-dialog-button-box .login-dialog-button {
+    margin-top: 0 !important;
+    margin-bottom: 0 !important;
+}
+
+.wack-cupertino-prompt .login-dialog-button-box {
+"""),
+], 'lock screen styles')
+
+# Moving the clock back to the middle showed it again, on the lock screen too.
+patch(calendar, 'wasVisible', [
+    ("""        const currentParent = dateMenu.container.get_parent();
+""", """        const currentParent = dateMenu.container.get_parent();
+        const wasVisible = dateMenu.container.visible;
+"""),
+    ("""        originalParent.insert_child_at_index(dateMenu.container, insertIndex);
+""", """        originalParent.insert_child_at_index(dateMenu.container, insertIndex);
+        dateMenu.container.visible = wasVisible;
+"""),
+], 'calendar move')
+print('lock screen fitted to GNOME 51')
+PY

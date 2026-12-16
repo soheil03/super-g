@@ -112,6 +112,9 @@ export default class WackLockscreenClockExtension extends Extension {
         this._themeManager.applyUserTheme();
 
         this._dialog = dialog;
+        // GNOME destroys the dialog at unlock, before this engine stops.
+        this._dialogGone = false;
+        dialog.connect('destroy', () => (this._dialogGone = true));
         this._originalClock = dialog._clock;
         this._injectionManager = new InjectionManager();
         this._idleSources = new Set();
@@ -193,8 +196,9 @@ export default class WackLockscreenClockExtension extends Extension {
                 this,
                 dialog._stack,
                 dialog._notificationsBox,
-                dialog._otherUserButton,
-                this._messageManager.scrollView
+                dialog._bottomButtonGroup ?? dialog._otherUserButton,
+                this._messageManager.scrollView,
+                dialog._authIndicatorButton ?? null
             );
             mainBox.queue_relayout();
             this._mainBox = mainBox;
@@ -682,6 +686,10 @@ export default class WackLockscreenClockExtension extends Extension {
     _idleAdd(priority, func, binding = null) {
         let id;
         const wrapped = () => {
+            if (this._dialogGone) {
+                this._idleSources?.delete(id);
+                return GLib.SOURCE_REMOVE;
+            }
             const result = binding ? func.call(binding) : func();
             if (result === GLib.SOURCE_REMOVE)
                 this._idleSources.delete(id);

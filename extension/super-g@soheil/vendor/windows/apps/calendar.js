@@ -251,11 +251,13 @@ export function disable() {
     // Move back to original parent & position
     if (originalParent && dateMenu.container.get_parent() !== originalParent) {
         const currentParent = dateMenu.container.get_parent();
+        const wasVisible = dateMenu.container.visible;
         if (currentParent)
             currentParent.remove_child(dateMenu.container);
         const children = originalParent.get_children();
         const insertIndex = Math.min(originalParentIndex, children.length);
         originalParent.insert_child_at_index(dateMenu.container, insertIndex);
+        dateMenu.container.visible = wasVisible;
     }
 
     // Restore banner bin alignment

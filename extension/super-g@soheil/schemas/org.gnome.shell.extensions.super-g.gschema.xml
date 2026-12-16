@@ -79,6 +79,27 @@
       <default>'blue'</default>
       <summary>Colour of the icon on a switched-on control</summary>
     </key>
+    <key name="control-center-width" type="s">
+      <choices>
+        <choice value="compact"/>
+        <choice value="standard"/>
+      </choices>
+      <default>'compact'</default>
+      <summary>Width of the floating quick settings: compact, or GNOME's own</summary>
+    </key>
+    <key name="lock-clock-style" type="s">
+      <choices>
+        <choice value="glass"/>
+        <choice value="solid"/>
+      </choices>
+      <default>'glass'</default>
+      <summary>Lock screen digits: glass, or solid as WACK draws them</summary>
+    </key>
+    <key name="lock-clock-size" type="i">
+      <range min="80" max="240"/>
+      <default>148</default>
+      <summary>Font size of the lock screen's digits, in pixels</summary>
+    </key>
     <key name="module-blur" type="b">
       <default>false</default>
       <summary>Blur for menus, dock, panel, overview and app folders (Blur my Shell engine)</summary>

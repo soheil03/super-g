@@ -35,7 +35,7 @@ Built for **Ubuntu 26.04 LTS / GNOME 50** and **Ubuntu 26.10 / GNOME 51**. An in
 
 | Super G | Ubuntu | GNOME Shell | GTK 4 | libadwaita | Session |
 |---|---|---|---|---|---|
-| 1.22.0 | 26.10 | 51.0 | 4.24.1 | 1.10.0 | Wayland |
+| 1.23.0 | 26.10 | 51.0 | 4.24.1 | 1.10.0 | Wayland |
 | 1.21.0 | 26.10 | 51.0 | 4.24.1 | 1.10.0 | Wayland |
 | 1.20.0 | 26.10 | 51.0 | 4.24.1 | 1.10.0 | Wayland |
 | 1.19.1 | 26.10 | 51.0 | 4.24.1 | 1.10.0 | Wayland |
@@ -55,7 +55,7 @@ See the [changelog](CHANGELOG.md), and [docs/UPGRADING.md](docs/UPGRADING.md) fo
 | Top bar | Floating, islands or adaptive bar, height, glass, clock format, grouped status pill, hidden accessibility icon, start on the desktop | Super G |
 | Corners | Rounded window corners with smoothing, borders and shadows | [Rounded Window Corners Reborn](https://github.com/flexagoon/rounded-window-corners) |
 | Glass | Live dual Kawase blur (Blur my Shell's passes) of what is really behind menus, dock, top bar, drawer and launcher, with edge refraction after [Liquid Glass](https://github.com/ryohsuke1231/liquid-glass), in five thicknesses or custom; or Liquid, a refracting bevel and lit rim after [liquid-dom](https://github.com/AndrewPrifer/liquid-dom), with one Clear-to-Tinted slider; or Crystal, Liquid with a bright edge, mirrored surroundings and calmer panels after [Liquid Glass UI](https://github.com/bilalgursen/liquid-glass) | Super G |
-| Lock screen | Sonoma-style clock and unlock | [WACK](https://github.com/rinzler69-wastaken/wack-sonoma-lockscreen) |
+| Lock screen | Sonoma-style clock and unlock, glass digits, message, own wallpaper | [WACK](https://github.com/rinzler69-wastaken/wack-sonoma-lockscreen) |
 | App drawer | Popup from the dock, fullscreen or GNOME's overview; search, category pills, most used, pinned apps on top, new apps, right-click app menu | Super G |
 | Dock | Dock with autohide, intellihide, previews, trash and mounts | [Dash to Dock](https://micheleg.github.io/dash-to-dock/) |
 | Dock motion | Hover, press, launch and attention motion for dock icons | [Flourish](https://github.com/Orsso/flourish) |

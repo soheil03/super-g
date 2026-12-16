@@ -318,6 +318,8 @@ ${P} .panel-button .system-status-icon, ${P} .panel-button StIcon { color: ${c.f
 ${P} .kiwi-input-themed StLabel { border: 1.5px solid ${c.fg}; color: ${c.fg}; background-color: transparent; border-radius: 5px; padding: 0 5px; font-size: 9.5pt; }
 ${P} .kiwi-input-en StLabel { background-color: ${c.fg}; color: ${onColor(c.fg)}; }
 ${P} #panelActivities { background-color: transparent; }
+/* On the lock screen the pill is last: without the clock it touched the screen's edge. */
+${P}.unlock-screen .panel-button.${STATUS_CLASS} { margin-right: 8px; }
 ${P} #panelActivities:checked, ${P} #panelActivities:hover { background-color: ${pillHover}; }`;
 
         // GNOME's resting inset shadow makes St keep the fill inside the button's

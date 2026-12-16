@@ -450,7 +450,7 @@ const HOLD_MARGIN_MS = 30;
 // with Clutter's native BlurNode and draw the result through the glass
 // shader. Shows whatever is really behind (windows, video), not just the
 // wallpaper. Built on the same paint-node path GNOME's own blur uses.
-const blit = Cogl.Framebuffer.prototype.blit
+export const blit = Cogl.Framebuffer.prototype.blit
     ? (src, ...args) => src.blit(...args)
     : Cogl.blit_framebuffer;
 
@@ -528,7 +528,7 @@ function unfollow(layer) {
     }
 }
 
-function paintSource(context) {
+export function paintSource(context) {
     if (paintingView) {
         const {x, y} = paintingView.layout;
         return {fb: paintingView.get_framebuffer(), x, y, scale: paintingView.get_scale()};

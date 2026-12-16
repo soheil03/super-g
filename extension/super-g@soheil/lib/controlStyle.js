@@ -63,14 +63,17 @@ function colours(root, c, on) {
     ].join('\n');
 }
 
+// A control's width: GNOME's, or close to macOS's, whose labels have less air.
+const WIDTHS = {compact: 180, standard: 204};
+
 // glyph: the colour of a switched-on control's icon.
-export function controlCss({glyph = BLUE} = {}) {
+export function controlCss({glyph = BLUE, width = 'compact'} = {}) {
     const r = under(SCOPE);
     return `/* Super G Control Center */
 ${[
         r('.quick-settings', 'padding: 4px 6px 12px; border-radius: 0; background-color: transparent; border: none; box-shadow: none;'),
         r('.quick-settings-grid', `spacing-rows: ${GAP}px; spacing-columns: ${GAP}px;`),
-        r('.quick-toggle, .quick-toggle-has-menu', 'min-width: 204px; max-width: 204px; min-height: 60px; border-radius: 999px;'),
+        r('.quick-toggle, .quick-toggle-has-menu', `min-width: ${WIDTHS[width]}px; max-width: ${WIDTHS[width]}px; min-height: 60px; border-radius: 999px;`),
         r('.quick-toggle-has-menu .quick-toggle', 'min-width: 0; max-width: none;'),
         r('.quick-toggle > StBoxLayout, .quick-toggle:ltr > StBoxLayout, .quick-toggle:rtl > StBoxLayout', 'padding: 0 12px; spacing: 10px;'),
         r('.quick-toggle-has-menu .quick-toggle:ltr > StBoxLayout', 'padding: 0 2px 0 12px;'),

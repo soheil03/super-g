@@ -156,9 +156,15 @@ export const WackClock = GObject.registerClass(
          * Standardizes the unlock hint text for desktop and touch devices.
          */
         _updateHint() {
-            this._hint.text = this._seat.touch_mode
+            this._hint.text = this._authHint || (this._seat.touch_mode
                 ? shellGettext('Swipe up to unlock')
-                : shellGettext('Click or press a key to unlock');
+                : shellGettext('Click or press a key to unlock'));
+        }
+
+        // GNOME 51's dialog calls this when the way to sign in changes.
+        selectAuthHint(hint) {
+            this._authHint = hint;
+            this._updateHint();
         }
 
         /**
@@ -172,7 +178,9 @@ export const WackClock = GObject.registerClass(
         setWallpaperAlpha(alpha, promptColor = null, uri = null) {
             const y = uri ? stripLuminance(uri, 'top', 0.35, 0.25, 0.75) : null;
             const tone = clockTone(y, alpha);
-            this._time.set_style(tone);
+            this.luminance = y;
+            // lib/clockGlass.js draws the digits its own way.
+            this._time.set_style(this.timeStyle?.(y, tone) ?? tone);
             this._dateOutput.set_style(tone);
             if (this._hint)
                 this._hint.set_style(getHintTextStyle(promptColor, alpha));

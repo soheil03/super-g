@@ -2,6 +2,22 @@
 
 Tested versions are in [docs/UPGRADING.md](docs/UPGRADING.md).
 
+## 1.23.0 - 2026-12-16
+
+### Added
+- Glass digits on the lock screen: the wallpaper shows through them, bent along a bevel, with the finish of your glass style. They darken over a bright wallpaper. Settings → Lock screen → Clock has solid digits and the size.
+- More lock screen settings: password field look, a message, its own wallpaper, keeping the screen on, Escape to suspend.
+- Quick settings width (Appearance → Glass): Compact or Standard.
+- Development: `tests/lockscreen.js`.
+
+### Changed
+- Floating quick settings are about a tenth narrower. Standard brings the old width back.
+- Lock screen digits are a little larger, 148 px instead of 128.
+
+### Fixed
+- Lock screen on GNOME 51: the password field was squashed to a thin strip, the message could run off the bottom of the screen, the login options button had no place, and the switch to face or fingerprint sign-in hints ended in an error.
+- The lock screen no longer shows a second clock in the top bar, and the status icons no longer touch the screen's edge.
+
 ## 1.22.0 - 2026-12-16
 
 ### Added

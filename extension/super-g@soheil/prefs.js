@@ -15,6 +15,7 @@ const GLASS_MATERIALS = [['ultra-thin', 'Ultra thin'], ['thin', 'Thin'], ['regul
     ['thick', 'Thick'], ['ultra-thick', 'Ultra thick'], ['custom', 'Custom']];
 const ICON_SHAPES = [['off', 'As the icon pack draws them'], ['squircle', 'Squircle'], ['circle', 'Circle'], ['rounded', 'Rounded square']];
 const ICON_PLATES = [['auto', 'Tiles keep their colour'], ['neutral', 'One neutral tile for all']];
+const LOCK_STYLES = [['cupertino', 'Sonoma'], ['wack', 'WACK classic']];
 const GLASS_STYLES = [['frosted', 'Frosted'], ['liquid', 'Liquid'], ['crystal', 'Crystal']];
 const PALETTES = [['graphite', 'Graphite neutral'], ['catppuccin', 'Catppuccin-tuned'],
     ['stone', 'Warm stone'], ['slate', 'Cool slate']];
@@ -144,6 +145,46 @@ function forStyle(settings, styles, rows) {
     settings.connect('changed::glass-style', sync);
     sync();
     return rows;
+}
+
+// Rows that belong to one lock screen style only.
+function forLockStyle(settings, style, rows) {
+    const sync = () => rows.forEach(r => (r.visible = settings.get_string('lockscreen-mode') === style));
+    settings.connect('changed::lockscreen-mode', sync);
+    sync();
+    return rows;
+}
+
+function entryRow(settings, key, title) {
+    const row = new Adw.EntryRow({title});
+    settings.bind(key, row, 'text', Gio.SettingsBindFlags.DEFAULT);
+    return track(settings, key, row);
+}
+
+// A picture from disk; the key holds its path.
+function imageRow(settings, key, title, window) {
+    const row = new Adw.ActionRow({title, subtitle_lines: 1});
+    const sync = () => (row.subtitle = GLib.markup_escape_text(settings.get_string(key) || 'None chosen', -1));
+    settings.connect(`changed::${key}`, sync);
+    sync();
+    const button = new Gtk.Button({label: 'Choose…', valign: Gtk.Align.CENTER});
+    button.connect('clicked', () => {
+        const filter = new Gtk.FileFilter({name: 'Pictures'});
+        filter.add_pixbuf_formats();
+        new Gtk.FileDialog({title, default_filter: filter}).open(window, null, (dialog, result) => {
+            try {
+                const path = dialog.open_finish(result)?.get_path();
+                if (path)
+                    settings.set_string(key, path);
+            } catch (e) {
+                if (!e.matches(Gtk.DialogError, Gtk.DialogError.DISMISSED) && !e.matches(Gtk.DialogError, Gtk.DialogError.CANCELLED))
+                    throw e;
+            }
+        });
+    });
+    row.add_suffix(button);
+    row.activatable_widget = button;
+    return track(settings, key, row);
 }
 
 function fontRow(settings, key, title) {
@@ -290,6 +331,7 @@ export default class SuperGPrefs extends ExtensionPreferences {
                     sliderRow(s, 'glass-depth', 'Depth', ['Flat', 'Thick']),
                 ]),
                 switchRow(s, 'module-control', 'Floating quick settings', 'Each control its own piece of glass, after the macOS Control Center'),
+                comboRow(s, 'control-center-width', 'Quick settings width', [['compact', 'Compact'], ['standard', 'Standard']]),
                 comboRow(s, 'control-center-accent', 'Switched-on icons', [['blue', 'Blue'], ['accent', 'Accent color']]),
                 ...forStyle(s, ['frosted'], [
                 comboRow(s, 'glass-material', 'Thickness', GLASS_MATERIALS, {subtitle: 'How much the glass hides what is behind it'}),
@@ -502,12 +544,40 @@ export default class SuperGPrefs extends ExtensionPreferences {
         ]));
         window.add(page('Lock screen', 'system-lock-screen-symbolic', [
             group('Style', [
-                comboRow(lock, 'lockscreen-mode', 'Style', [['cupertino', 'Sonoma'], ['wack', 'WACK classic']]),
-                enumRow(lock, 'clock-animation', 'Clock animation'),
-                enumRow(lock, 'prompt-animation', 'Password field animation'),
+                comboRow(lock, 'lockscreen-mode', 'Style', LOCK_STYLES,
+                    {subtitle: 'Sonoma: a small password field at the bottom. Classic: in the middle, over a blurred wallpaper'}),
+                ...forLockStyle(lock, 'wack', [
+                    enumRow(lock, 'clock-animation', 'Clock animation'),
+                    enumRow(lock, 'prompt-animation', 'Password field animation'),
+                ]),
+            ], 'Changes show the next time the screen locks.'),
+            group('Clock', [
+                comboRow(s, 'lock-clock-style', 'Digits', [['glass', 'Glass'], ['solid', 'Solid']],
+                    {subtitle: 'Glass bends the wallpaper behind it, with the finish of the style under Appearance'}),
+                spinRow(s, 'lock-clock-size', 'Size', {lower: 80, upper: 240, step: 4}),
                 enumRow(lock, 'date-style', 'Date'),
-                switchRow(lock, 'cupertino-always-show-user', 'Always show the user'),
+            ]),
+            group('Sign-in', [
+                ...forLockStyle(lock, 'cupertino', [
+                    switchRow(lock, 'cupertino-always-show-user', 'Always show the user',
+                        'Notifications stay hidden until Shift+N'),
+                    comboRow(lock, 'prompt-vibrancy', 'Password field', [['tonal', 'Tonal'], ['acrylic', 'Acrylic']],
+                        {subtitle: 'Tonal takes a colour from the wallpaper, Acrylic a blurred piece of it'}),
+                ]),
                 switchRow(lock, 'cursor-blink', 'Blinking cursor in the password field'),
+            ]),
+            group('Message', [
+                switchRow(lock, 'cupertino-lockscreen-message-enable', 'Show a message', 'For example, whom to call if the laptop is found'),
+                entryRow(lock, 'cupertino-lockscreen-message-text', 'Message'),
+            ]),
+            group('Wallpaper', [
+                switchRow(lock, 'lockscreen-wallpaper-enable', 'Its own wallpaper', 'Off: the desktop\'s'),
+                imageRow(lock, 'lockscreen-wallpaper-path', 'Picture', window),
+            ]),
+            group('Screen and power', [
+                switchRow(lock, 'enable-unblank', 'Keep the screen on', 'It stays on after locking, until the usual timeout'),
+                switchRow(lock, 'unblank-on-ac-only', 'Only when plugged in'),
+                switchRow(lock, 'esc-to-sleep', 'Escape suspends'),
             ]),
         ]));
         window.add(this._modulesPage(s));

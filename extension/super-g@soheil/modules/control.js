@@ -95,7 +95,7 @@ export default class ControlModule extends Module {
             self.guard(() => self._prepare());
             return Object.getPrototypeOf(this).open.call(this, ...args);
         };
-        for (const key of ['control-center-accent', 'accent', 'palette'])
+        for (const key of ['control-center-accent', 'control-center-width', 'accent', 'palette'])
             this.connect(this.settings, `changed::${key}`, () => this.later('sheet', 100, () => this._built && this._styleSheet()));
         // Ahead of the first click: dressing every control takes a while.
         this.later('build', BUILD_MS, () => this._prepare());
@@ -139,7 +139,8 @@ export default class ControlModule extends Module {
     _styleSheet() {
         const accent = this.settings.get_string('control-center-accent') === 'accent';
         // The light palette's accent: made to be read on white.
-        this._sheet.set(controlCss(accent ? {glyph: this._glass._palette(false).accent} : {}));
+        this._sheet.set(controlCss({width: this.settings.get_string('control-center-width'),
+            ...accent ? {glyph: this._glass._palette(false).accent} : {}}));
     }
 
     /* ---------------------------------------------------------- build -- */

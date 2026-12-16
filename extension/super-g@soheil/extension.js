@@ -22,6 +22,7 @@ import {engine} from './lib/engine.js';
 import {configureDock, configureDockMotion, onceOnly} from './lib/dockStyle.js';
 import {configureBlur} from './lib/blurSetup.js';
 import {configureCorners} from './lib/cornersSetup.js';
+import {ClockGlass} from './lib/clockGlass.js';
 import {installCompat, removeCompat} from './lib/compat.js';
 
 export const HOT_CORNERS = {
@@ -70,7 +71,17 @@ const MODULES = {
     }), {needsDock: true}),
     // WACK only exists on the lock screen, as upstream declares.
     lockscreen: Object.assign(engine('lockscreen', 'wack-lockscreen-clock@rinzler69-wastaken.github.com',
-        ['wack-lockscreen-clock@rinzler69-wastaken.github.com']), {onlyWhenLocked: true}),
+        ['wack-lockscreen-clock@rinzler69-wastaken.github.com'], {
+            configure() {
+                const clock = this.instance._clock;
+                if (clock)
+                    this._clockGlass = new ClockGlass(clock, this.settings);
+            },
+            cleanupExtra() {
+                this._clockGlass?.destroy();
+                this._clockGlass = null;
+            },
+        }), {onlyWhenLocked: true}),
     panel: PanelModule,
     glass: GlassModule,
     // After the glass it is made of and the window extras that add to the grid.

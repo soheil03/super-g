@@ -8,6 +8,7 @@ Add a row each time, and copy the newest one into the README.
 
 | Super G | Ubuntu | GNOME Shell | Mutter | GTK 4 | libadwaita | Session | How it was tested |
 |---|---|---|---|---|---|---|---|
+| 1.23.0 | 26.10 | 51.0 | 51.0 | 4.24.1 | 1.10.0 | Wayland, 100% and 125% scale | Headless shell with a copy of the real settings: `tests/lockscreen.js` (both styles, glass and solid digits, bright and dark wallpapers), `tests/control.js`, `tests/crystal.js`, `tests/integration.js`, the settings page. Not on GNOME 50. Real-desktop check still to do |
 | 1.22.0 | 26.10 | 51.0 | 51.0 | 4.24.1 | 1.10.0 | Wayland, 100% scale | Headless shell with a copy of the real settings: `tests/desktop.js` (real pointer, real Wayland drags, with and without desktop icons), `tests/control.js`, `tests/integration.js`, a lock cycle, notification screenshots. Real-desktop check still to do |
 | 1.21.0 | 26.10 | 51.0 | 51.0 | 4.24.1 | 1.10.0 | Wayland, 100%, 133% and 167% scale, two stacked monitors | Headless shell with a copy of the real settings: `tests/folders.js` (real pointer and keyboard), `tests/control.js`, `tests/crystal.js`, `tests/integration.js`, dark and light screenshots. Real-desktop check still to do |
 | 1.20.0 | 26.10 | 51.0 | 51.0 | 4.24.1 | 1.10.0 | Wayland, 100%, 125%, 133%, 167% and 200% scale | Headless shell with a copy of the real settings: `tests/control.js` (real pointer), `tests/crystal.js`, `tests/integration.js`, dark and light screenshots, `tools/probe-glass.js`. Real-desktop check still to do |
@@ -92,6 +93,7 @@ One false alarm to rule out first: `disable-user-extensions` set to `true` turns
 | `Clutter.Effect.vfunc_paint_node`, `Cogl.Framebuffer.blit`, stage `before-paint`/`after-paint` | `lib/glass.js` | Glass is blank or frozen: the hardest one |
 | Corners engine's shadow actor: `createShadow`, `updateShadowActorStyle` | `tools/vendor-fixups.sh`, `lib/softShadow.js` | Windows have no shadow |
 | `MonitorWorkspaceSwitcherPopup._list` as children of the popup | `modules/glass.js` | Workspace popup is solid |
+| `UnlockDialog._bottomButtonGroup`, `_authIndicatorButton`, `_clock.selectAuthHint` (51) | `tools/vendor-fixups.sh` (lock screen) | Login options or sign-in hints missing on the lock screen |
 | `OffscreenRedirect.ALWAYS` on BoxPointer | `lib/glass.js` | Menu glass freezes |
 | `window.csd > .titlebar > headerbar` in `mutter-x11-frames` | `lib/themeGen.js` | X11 title bars lose palette and padding |
 | Yaru name check in libadwaita | theme names | Ubuntu's Yaru styles return if a name starts with `Yaru` |
