@@ -35,6 +35,7 @@ Built for **Ubuntu 26.04 LTS / GNOME 50** and **Ubuntu 26.10 / GNOME 51**. An in
 
 | Super G | Ubuntu | GNOME Shell | GTK 4 | libadwaita | Session |
 |---|---|---|---|---|---|
+| 1.19.1 | 26.10 | 51.0 | 4.24.1 | 1.10.0 | Wayland |
 | 1.19.0 | 26.10 | 51.0 | 4.24.1 | 1.10.0 | Wayland |
 | 1.18.2 | 26.10 | 51.0 | 4.24.1 | 1.10.0 | Wayland |
 | 1.18.1 | 26.10 | 51.0 | 4.24.1 | 1.10.0 | Wayland |

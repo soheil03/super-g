@@ -80,6 +80,12 @@ uniform float mirror;
 uniform float mirror_band;
 uniform float mirror_reach;
 uniform float shade;
+// How far the drawn box is off the screen's own pixels: its centre, and what
+// its half size lacks. Half a pixel off, every straight edge is two grey ones.
+uniform float snap_x;
+uniform float snap_y;
+uniform float snap_w;
+uniform float snap_h;
 
 // Signed distance to a rounded rectangle whose corners are superellipses
 // (exponent 2 = circle, higher = smoother "continuous" corners).
@@ -118,12 +124,22 @@ const float LIQ_GLINT_SAT = 1.3;
 const float LIQ_CONTOUR_FLAT = 0.5;
 const float LIQ_CONTOUR_SIDE = 0.36;
 // Crystal, after Liquid Glass UI (Bilal Abdullah Gürşen, MIT, licences/): the
-// edge is lit all the way round, at least this much of its brightest, half in
-// the backdrop's colour, and the dark contour steps back behind it.
-const float CRY_EDGE_FLOOR = 0.45;
-const float CRY_EDGE_WIDTH = 1.3;
-const float CRY_EDGE_COLOUR = 0.5;
-const float CRY_CONTOUR = 0.4;
+// mirror and the shading. The edge is macOS 27's own, measured on its Control
+// Center: a line one point wide, nearly white along the flat top and bottom,
+// half as bright at 45 degrees and gone on the side walls, where a dark
+// hairline just outside takes over. Both cut off within one screen pixel, and
+// the face lifts a little over the last points before a lit edge.
+const float CRY_EDGE_WIDTH = 1.0;
+const float CRY_EDGE_WHITE = 0.6;
+const float CRY_EDGE_FALL = 1.6;
+const float CRY_EDGE_FLOOR = 0.06;
+const float CRY_CONTOUR_LIT = 0.92;
+const float CRY_CONTOUR_SIDE = 0.55;
+const float CRY_CONTOUR_FACE = 0.65;
+const float CRY_GLOW = 0.09;
+const float CRY_GLOW_DEPTH = 2.0;
+// Past this deep none of it shows, and the pixel skips the work.
+const float CRY_EDGE_REACH = 10.0;
 // The mirror: how much more than its plain difference a neighbour counts, how
 // much a darker one dims, and how soft the picture is (a share of the reach).
 const float CRY_GAIN = 1.8;
@@ -150,8 +166,9 @@ const LIVE_DECLARATIONS = DECLARATIONS
 const CODE = `
 vec2 uv = (cogl_tex_coord_in[0].st - uv_origin) / uv_size;
 vec2 px = uv * size;
-vec2 p = px - size * 0.5;
-float d = roundedBox(p, size * 0.5, radius, exponent);
+vec2 p = px - size * 0.5 - vec2(snap_x, snap_y);
+vec2 box = size * 0.5 + vec2(snap_w, snap_h);
+float d = roundedBox(p, box, radius, exponent);
 float inside = clamp(0.5 - d / aa, 0.0, 1.0);
 vec3 rgb = cogl_color_out.rgb;
 
@@ -169,8 +186,8 @@ if (liquid > 0.5) {
     float rr = max(radius, h);
     vec2 e = vec2(0.5, 0.0);
     vec2 n = vec2(
-        roundedBox(p + e.xy, size * 0.5, rr, exponent) - roundedBox(p - e.xy, size * 0.5, rr, exponent),
-        roundedBox(p + e.yx, size * 0.5, rr, exponent) - roundedBox(p - e.yx, size * 0.5, rr, exponent));
+        roundedBox(p + e.xy, box, rr, exponent) - roundedBox(p - e.xy, box, rr, exponent),
+        roundedBox(p + e.yx, box, rr, exponent) - roundedBox(p - e.yx, box, rr, exponent));
     n = length(n) > 0.0001 ? normalize(n) : vec2(0.0, -1.0);
 
     // Lens: offset = 3h (1 - sqrt(s (2 - s))), never sampling past the centre line.
@@ -262,15 +279,36 @@ if (liquid > 0.5) {
 
     // Glint: screen-blended in the colour of what's behind, lighter and a
     // little more saturated, so over black there is none.
-    float gw = max(mix(LIQ_GLINT_WIDTH, CRY_EDGE_WIDTH, crystal), aa);
-    if (glint > 0.0 && depth < gw) {
-        float gx = depth / gw;
-        float band = sqrt(max(1.0 - gx * gx, 0.0));
+    float gw = max(LIQ_GLINT_WIDTH, aa);
+    float gx = min(depth / gw, 1.0);
+    float band = sqrt(max(1.0 - gx * gx, 0.0));
+    float lobes = abs(dot(n, LIQ_KEY));
+    // Crystal's lines are whole screen pixels, covered by area. Round a
+    // superellipse the field runs slower than distance: a true one keeps the
+    // line as thin on the corners as on the sides.
+    float edge_d = d;
+    float line_w = contour;
+    if (crystal > 0.5) {
+        band = 0.0;
+    }
+    if (crystal > 0.5 && depth < CRY_EDGE_REACH) {
+        float slope = length(vec2(
+            roundedBox(p + e.xy, box, radius, exponent) - roundedBox(p - e.xy, box, radius, exponent),
+            roundedBox(p + e.yx, box, radius, exponent) - roundedBox(p - e.yx, box, radius, exponent)));
+        edge_d = d / clamp(slope, 0.5, 1.0);
+        inside = clamp(0.5 - edge_d / aa, 0.0, 1.0);
+        gw = max(floor(CRY_EDGE_WIDTH / aa + 0.5), 1.0) * aa;
+        line_w = contour > 0.0 ? max(floor(contour / aa + 0.5), 1.0) * aa : 0.0;
+        band = clamp((gw + edge_d) / aa + 0.5, 0.0, 1.0);
+        float lit = pow(abs(n.y), CRY_EDGE_FALL);
+        lobes = mix(CRY_EDGE_FLOOR, 1.0, lit);
+        face += (1.0 - face) * glint * CRY_GLOW * lit * exp(-depth / CRY_GLOW_DEPTH);
+    }
+    if (glint > 0.0 && band > 0.0) {
         vec3 here = texture2D(HALF_TEX, st * half_k).rgb;
         float hy = dot(here, LUMA);
         vec3 shine = sqrt(clamp(vec3(hy) + (here - hy) * LIQ_GLINT_SAT, 0.0, 1.0));
-        shine = mix(shine, vec3(1.0), crystal * (1.0 - CRY_EDGE_COLOUR));
-        float lobes = mix(abs(dot(n, LIQ_KEY)), 1.0, crystal * CRY_EDGE_FLOOR);
+        shine = mix(shine, vec3(1.0), crystal * CRY_EDGE_WHITE);
         face = 1.0 - (1.0 - face) * (1.0 - glint * lobes * band * shine);
     }
     rgb = face + (hash(px) - 0.5) * grain;
@@ -280,9 +318,12 @@ if (liquid > 0.5) {
     // dark glass alike. Never mixed with the face, so over near-black it
     // stays darker than what's behind.
     if (contour > 0.0 && d > -aa) {
-        float line = clamp(0.5 - (d - contour) / aa, 0.0, 1.0);
-        float dimmed = mix(LIQ_CONTOUR_SIDE, LIQ_CONTOUR_FLAT, n.y * n.y);
-        vec3 dark_edge = texture2D(SHARP_TEX, st).rgb * mix(dimmed, 1.0, crystal * (1.0 - CRY_CONTOUR));
+        float line = clamp(0.5 - (edge_d - line_w) / aa, 0.0, 1.0);
+        vec2 walls = mix(vec2(LIQ_CONTOUR_SIDE, LIQ_CONTOUR_FLAT), vec2(CRY_CONTOUR_SIDE, CRY_CONTOUR_LIT), crystal);
+        vec3 dark_edge = texture2D(SHARP_TEX, st).rgb * mix(walls.x, walls.y, n.y * n.y);
+        // Apple's side hairline is darker than the glass too. Between a dark
+        // panel and a light window a mere shade of the window reads as blur.
+        dark_edge = mix(dark_edge, min(dark_edge, clamp(rgb, 0.0, 1.0) * CRY_CONTOUR_FACE), crystal * (1.0 - n.y * n.y));
         rgb = mix(dark_edge, clamp(rgb, 0.0, 1.0), inside / max(line, 0.0001));
         inside = line;
     }
@@ -527,7 +568,7 @@ function placeIn(actor, {x: ox, y: oy, scale}, copy) {
 // copy in ceil(used / 2^L) of its ceil(capacity / 2^L) texels, a slightly
 // different share than level 0 has.
 const UV_UNIFORMS = ['uv_x', 'uv_y', 'uv_w', 'uv_h', 'half_du', 'half_dv', 'wide_du', 'wide_dv', 'used_u', 'used_v',
-    'half_ku', 'half_kv', 'wide_ku', 'wide_kv', 'fade_out'];
+    'half_ku', 'half_kv', 'wide_ku', 'wide_kv', 'fade_out', 'aa', 'snap_x', 'snap_y', 'snap_w', 'snap_h'];
 
 // How a level-0 coordinate scales to level L of a copy `used` texels wide in
 // targets of `cap`.
@@ -726,7 +767,6 @@ export const LiveGlassEffect = GObject.registerClass({
         set('size_y', u.size[1]);
         set('radius', u.radius);
         set('exponent', u.exponent);
-        set('aa', u.aa);
         u.tint.forEach((v, i) => set(`tint_${'rgba'[i]}`, v));
         set('saturation', u.saturation);
         set('brightness', u.brightness);
@@ -786,11 +826,16 @@ export const LiveGlassEffect = GObject.registerClass({
             // A vibrant shadow takes its colour from the copy's widest level.
             this._shadow.paint(node, {x, y, width, height,
                 box: {x1: -s.left, y1: -s.top, x2: actor.width + s.right, y2: actor.height + s.bottom},
-                radius: u.radius, exponent: u.exponent, aa: u.aa, layers: u.shadow, vibrant: u.vibrant ?? 0, fade,
+                radius: u.radius, exponent: u.exponent, aa: 1 / source.scale, layers: u.shadow, vibrant: u.vibrant ?? 0, fade,
                 map: [(at.ox + x * at.kx) / this._capW * wideKu, (at.oy + y * at.ky) / this._capH * wideKv,
                     width * at.kx / this._capW * wideKu, height * at.ky / this._capH * wideKv,
                     used[0] * wideKu, used[1] * wideKv]});
         }
+
+        // St's scale is a whole number: at 167% it says 1, and an edge smoothed
+        // over a logical pixel is smeared over two of the screen's.
+        const aa = 1 / source.scale;
+        const snap = this._snap(s, at, shown, source);
 
         const uvX1 = (at.ox - s.left * at.kx) / this._capW;
         const uvY1 = (at.oy - s.top * at.ky) / this._capH;
@@ -803,7 +848,7 @@ export const LiveGlassEffect = GObject.registerClass({
         }
         const uv = [uvX1, uvY1, uvX2 - uvX1, uvY2 - uvY1,
             2 ** half / this._capW, 2 ** half / this._capH, 2 ** deep / this._capW, 2 ** deep / this._capH, ...used,
-            halfKu, halfKv, wideKu, wideKv, 1 - fade];
+            halfKu, halfKv, wideKu, wideKv, 1 - fade, aa, ...snap];
         UV_UNIFORMS.forEach((name, i) => {
             if (this._uv[i] !== uv[i]) {
                 this._uv[i] = uv[i];
@@ -818,6 +863,24 @@ export const LiveGlassEffect = GObject.registerClass({
             x2: actor.width + s.right + EDGE_ROOM, y2: actor.height + s.bottom + EDGE_ROOM}),
         uvX1 - ex, uvY1 - ey, uvX2 + ex, uvY2 + ey);
         node.add_child(out);
+    }
+
+    // How far the box's centre and half size are from whole screen pixels, in
+    // actor pixels. Only at rest: an edge that moves or stretches in whole
+    // pixels would step.
+    _snap(stretch, at, shown, source) {
+        const actor = this.get_actor();
+        const still = !this._layer.holding && !source.borrowed && !Object.values(stretch).some(v => v);
+        if (!still)
+            return [0, 0, 0, 0];
+        const ends = (start, length, k) => {
+            const a = start, b = start + length * k;
+            const da = (Math.round(a) - a) / k, db = (Math.round(b) - b) / k;
+            return [(da + db) / 2, (db - da) / 2];
+        };
+        const [x, w] = ends(shown.x + at.ox, actor.width, at.kx);
+        const [y, h] = ends(shown.y + at.oy, actor.height, at.ky);
+        return [x, y, w, h];
     }
 
     // A new copy of what's behind, blurred. Returns its box, or null off screen.
@@ -1236,7 +1299,7 @@ const LIQ_DITHER = 1 / 255;
 // Crystal's brighter edge, and its mirror: the band goes this far in (a share
 // of half the short side, at most so many points: it must end in a panel's
 // padding, not under its text), and looks this far out.
-const CRY_GLINT = 0.8;
+const CRY_GLINT = 0.95;
 const CRY_BAND = 0.58;
 const CRY_BAND_MAX = 22;
 const CRY_REACH = 0.55;

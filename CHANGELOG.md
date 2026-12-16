@@ -2,6 +2,15 @@
 
 Tested versions are in [docs/UPGRADING.md](docs/UPGRADING.md).
 
+## 1.19.1 - 2026-12-16
+
+### Changed
+- Crystal's edge is macOS 27's, measured on its Control Center: a line one point wide, nearly white along the top and bottom, half as bright at 45 degrees and gone on the side walls, where a dark hairline takes over. Before, one even line of the backdrop's own shade ran all the way round and looked soft.
+
+### Fixed
+- Glass edges are sharp at fractional display scales. The outline was smoothed over a logical pixel, which at 167% is nearly two of the screen's, and could lie between pixels. It is now smoothed over one screen pixel and sits on whole ones while the surface is still. This helps Liquid's and Frosted's edges too.
+- Crystal's line keeps its width round the corners, without steps at 100% scale.
+
 ## 1.19.0 - 2026-12-16
 
 ### Added

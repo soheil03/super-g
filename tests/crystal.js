@@ -1,5 +1,5 @@
 // The crystal glass style. Run with:
-//   SHOTS=eval EVAL="$(cat tests/crystal.js)" tools/shell-test.sh <sandbox> dark
+//   VIRTUAL_MONITOR=2400x1600 SHOTS=eval EVAL="$(cat tests/crystal.js)" tools/shell-test.sh <sandbox> dark
 // Then read <sandbox>/shots/eval.txt: `failed` must be empty.
 const ext = Main.extensionManager.lookup('super-g@soheil').stateObj;
 const s = ext._settings;
@@ -42,5 +42,32 @@ check('liquid untouched', seen.liquid.crystal === 0 && seen.liquid.mirror === 0 
 check('frosted has no tone', seen.frosted.crystal === null, seen);
 s.set_double('glass-reflection', 0); s.set_double('glass-depth', 0); await wait(400);
 check('both off at 0', glass().tone.mirror === 0 && glass().tone.shade === 0, glass().tone);
+menu.close(); await wait(400);
+
+// At a fractional scale the edge is smoothed over one of the screen's pixels,
+// not a logical one, and the box lands on whole ones.
+const {GLib, Gio} = imports.gi;
+const call = (method, args) => new Promise((resolve, reject) => Gio.DBus.session.call('org.gnome.Mutter.DisplayConfig',
+    '/org/gnome/Mutter/DisplayConfig', 'org.gnome.Mutter.DisplayConfig', method, args, null, 0, -1, null, (bus, res) => {
+        try {
+            resolve(bus.call_finish(res));
+        } catch (e) {
+            reject(e);
+        }
+    }));
+const [serial, [[[connector], [mode]]]] = (await call('GetCurrentState', null)).deepUnpack();
+const fractional = mode[5].find(v => v % 1 > 0.01);
+check('a fractional scale to test', fractional, mode[5]);
+await call('ApplyMonitorsConfig', new GLib.Variant('(uua(iiduba(ssa{sv}))a{sv})',
+    [serial, 1, [[0, 0, fractional, 0, true, [[connector, mode[0], {}]]]], {}]));
+await wait(2500);
+menu.open(); await wait(1200);
+const layer = ext._active.get('glass')._menus.get(menu._boxPointer).glass;
+const near = (a, b) => Math.abs(a - b) < 0.001;
+const uv = layer._liveEffect._uv;
+check('edge smoothed over a screen pixel', near(uv.at(-5), 1 / fractional), {uv, fractional});
+const [x] = layer.get_transformed_position();
+const left = (x + uv.at(-4) - uv.at(-2)) * fractional;
+check('left edge on a whole pixel', Math.abs(left - Math.round(left)) < 0.02, left);
 menu.close();
-return {failed, seen};
+return {failed, seen, fractional};

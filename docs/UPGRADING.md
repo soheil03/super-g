@@ -8,6 +8,7 @@ Add a row each time, and copy the newest one into the README.
 
 | Super G | Ubuntu | GNOME Shell | Mutter | GTK 4 | libadwaita | Session | How it was tested |
 |---|---|---|---|---|---|---|---|
+| 1.19.1 | 26.10 | 51.0 | 51.0 | 4.24.1 | 1.10.0 | Wayland, 100%, 125% and 167% scale | Headless shell with a copy of the real settings: `tests/crystal.js` (edge on whole screen pixels at 125%), `tests/integration.js`, edges compared pixel by pixel at 100% and 167%, `tools/probe-glass.js`. Real-desktop check still to do |
 | 1.19.0 | 26.10 | 51.0 | 51.0 | 4.24.1 | 1.10.0 | Wayland | Headless shell with a copy of the real settings: `tests/crystal.js`, `tests/integration.js` with the crystal style, dark and light screenshots against Liquid, `tools/probe-glass.js` at 2400x1600. Real-desktop check still to do |
 | 1.18.2 | 26.10 | 51.0 | 51.0 | 4.24.1 | 1.10.0 | Wayland, 100% scale | Headless shell with a copy of the real settings: a quick settings submenu opened with a real click (135 ms open, 150 ms times the slow-down factor), and `open`/`close` called with `{animate:false}`, booleans, GNOME 50's numbers and nothing, checked for instant or quick easing |
 | 1.18.1 | 26.10 | 51.0 | 51.0 | 4.24.1 | 1.10.0 | Wayland, 133% scale (2400x1600) | Headless shell with a copy of the real settings: drawer frame timings against the overview (`tools/probe-drawer.js`), keyboard, category, pin, menu and reinstall paths with real key events, screenshots compared with 1.18.0, `tests/integration.js` |
