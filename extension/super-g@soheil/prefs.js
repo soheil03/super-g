@@ -62,6 +62,7 @@ const MODULES = [
     ['corners', 'Window corners', 'Rounded corners, borders and shadows'],
     ['drawer', 'App drawer', 'Glass popup from the dock: search, categories, most-used apps'],
     ['glass', 'Glass', 'Super G glass for the top bar, dock, menus, popups and overview'],
+    ['control', 'Control Center', 'Quick settings as floating glass controls, in GNOME\'s own layout'],
     ['blur', 'Classic blur', 'Blur my Shell engine (legacy; off by default)'],
     ['dock', 'Dock', 'Autohide, intellihide, previews, trash and mounts'],
     ['dockmotion', 'Dock motion', 'Hover, press, launch and attention motion'],
@@ -286,6 +287,8 @@ export default class SuperGPrefs extends ExtensionPreferences {
                     sliderRow(s, 'glass-reflection', 'Reflections', ['None', 'Strong']),
                     sliderRow(s, 'glass-depth', 'Depth', ['Flat', 'Thick']),
                 ]),
+                switchRow(s, 'module-control', 'Floating quick settings', 'Each control its own piece of glass, after the macOS Control Center'),
+                comboRow(s, 'control-center-accent', 'Switched-on icons', [['blue', 'Blue'], ['accent', 'Accent color']]),
                 ...forStyle(s, ['frosted'], [
                 comboRow(s, 'glass-material', 'Thickness', GLASS_MATERIALS, {subtitle: 'How much the glass hides what is behind it'}),
                 spinRow(s, 'glass-refraction', 'Edge refraction', {lower: 0, upper: 1, step: 0.05, digits: 2,

@@ -2,6 +2,17 @@
 
 Tested versions are in [docs/UPGRADING.md](docs/UPGRADING.md).
 
+## 1.20.0 - 2026-12-16
+
+### Added
+- Quick settings as a floating Control Center, after macOS 27: no panel, each control its own piece of live glass over a softly blurred backdrop. White round icons with a blue symbol when on (blue with white on light glass), plain sliders, submenus and notifications on glass of their own. GNOME's controls, order and widths stay as they are. On by default; Appearance → Glass → Floating quick settings turns it off.
+- Switched-on icons: blue, or your accent color.
+- Development: `tests/control.js`.
+
+### Changed
+- Crystal's edge adds light to the glass instead of painting white over it, so it keeps the colour of what is behind, as on macOS 27. Applies to the dock, menus, calendar and drawer too.
+- The controls' glass is clearer than Crystal's panels. White text on it falls below 4.5:1 over bright wallpapers; Tinted on the Look slider raises it.
+
 ## 1.19.1 - 2026-12-16
 
 ### Changed

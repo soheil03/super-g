@@ -55,6 +55,18 @@
       <default>true</default>
       <summary>Super G glass for the top bar, dock, menus, popups and overview</summary>
     </key>
+    <key name="module-control" type="b">
+      <default>true</default>
+      <summary>Quick settings as floating glass controls, after the macOS Control Center</summary>
+    </key>
+    <key name="control-center-accent" type="s">
+      <choices>
+        <choice value="blue"/>
+        <choice value="accent"/>
+      </choices>
+      <default>'blue'</default>
+      <summary>Colour of the icon on a switched-on control</summary>
+    </key>
     <key name="module-blur" type="b">
       <default>false</default>
       <summary>Blur for menus, dock, panel, overview and app folders (Blur my Shell engine)</summary>

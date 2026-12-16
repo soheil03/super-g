@@ -28,7 +28,8 @@ for (const clarity of [0, 0.3, 1]) {
 }
 
 // Styles switch live, and only crystal turns its uniforms on.
-const menu = Main.panel.statusArea.quickSettings.menu;
+// The calendar: quick settings has a piece for each control instead.
+const menu = Main.panel.statusArea.dateMenu.menu;
 menu.open(); await wait(600);
 const glass = () => ext._active.get('glass')._menus.get(menu._boxPointer).glass.uniforms;
 const seen = {};
@@ -62,12 +63,21 @@ await call('ApplyMonitorsConfig', new GLib.Variant('(uua(iiduba(ssa{sv}))a{sv})'
     [serial, 1, [[0, 0, fractional, 0, true, [[connector, mode[0], {}]]]], {}]));
 await wait(2500);
 menu.open(); await wait(1200);
-const layer = ext._active.get('glass')._menus.get(menu._boxPointer).glass;
 const near = (a, b) => Math.abs(a - b) < 0.001;
-const uv = layer._liveEffect._uv;
-check('edge smoothed over a screen pixel', near(uv.at(-5), 1 / fractional), {uv, fractional});
-const [x] = layer.get_transformed_position();
-const left = (x + uv.at(-4) - uv.at(-2)) * fractional;
-check('left edge on a whole pixel', Math.abs(left - Math.round(left)) < 0.02, left);
-menu.close();
+const sharp = (name, layer) => {
+    const uv = layer._liveEffect._uv;
+    check(`${name}: edge smoothed over a screen pixel`, near(uv.at(-5), 1 / fractional), {uv, fractional});
+    const [x] = layer.get_transformed_position();
+    const left = (x + uv.at(-4) - uv.at(-2)) * fractional;
+    check(`${name}: left edge on a whole pixel`, Math.abs(left - Math.round(left)) < 0.02, left);
+};
+sharp('calendar', ext._active.get('glass')._menus.get(menu._boxPointer).glass);
+menu.close(); await wait(500);
+const quick = Main.panel.statusArea.quickSettings.menu;
+quick.open(); await wait(1200);
+for (const [item, {glass: piece}] of ext._active.get('control')._pieces) {
+    if (item.mapped)
+        sharp(item.title ?? item.accessible_name ?? item.constructor.name, piece);
+}
+quick.close();
 return {failed, seen, fractional};

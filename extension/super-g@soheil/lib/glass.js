@@ -86,6 +86,12 @@ uniform float snap_x;
 uniform float snap_y;
 uniform float snap_w;
 uniform float snap_h;
+// Points over which the whole thing fades in from its edge (the veil).
+uniform float feather;
+// The Control Center's own lens: how deep it goes and how far it throws, in
+// points; 0 = the lens every other surface has.
+uniform float rim_depth;
+uniform float rim_throw;
 
 // Signed distance to a rounded rectangle whose corners are superellipses
 // (exponent 2 = circle, higher = smoother "continuous" corners).
@@ -125,12 +131,15 @@ const float LIQ_CONTOUR_FLAT = 0.5;
 const float LIQ_CONTOUR_SIDE = 0.36;
 // Crystal, after Liquid Glass UI (Bilal Abdullah Gürşen, MIT, licences/): the
 // mirror and the shading. The edge is macOS 27's own, measured on its Control
-// Center: a line one point wide, nearly white along the flat top and bottom,
-// half as bright at 45 degrees and gone on the side walls, where a dark
-// hairline just outside takes over. Both cut off within one screen pixel, and
-// the face lifts a little over the last points before a lit edge.
-const float CRY_EDGE_WIDTH = 1.0;
-const float CRY_EDGE_WHITE = 0.6;
+// Center: light added to the glass, so it keeps the backdrop's colour, sharp
+// outside and gone within about a point. Full along the flat top and bottom,
+// half at 45 degrees and none on the side walls, where a dark hairline just
+// outside takes over.
+const float CRY_EDGE_ADD = 0.44;
+const float CRY_EDGE_DECAY = 2.2;
+// Over near-black there is little light to catch.
+const float CRY_EDGE_DARK = 0.45;
+const float CRY_EDGE_LIT_AT = 0.3;
 const float CRY_EDGE_FALL = 1.6;
 const float CRY_EDGE_FLOOR = 0.06;
 const float CRY_CONTOUR_LIT = 0.92;
@@ -194,6 +203,12 @@ if (liquid > 0.5) {
     float s = clamp(depth / h, 0.0, 1.0);
     float off = LIQ_LENS_PULL * h * (1.0 - sqrt(s * (2.0 - s))) * lens;
     off = min(off, max(S * 0.5 - depth, 0.0));
+    if (rim_depth > 0.0) {
+        // Steep enough to look past the middle: what lies on the centre line
+        // shows as a ring a few points in from the edge.
+        s = clamp(depth / rim_depth, 0.0, 1.0);
+        off = min(rim_throw * (1.0 - sqrt(s * (2.0 - s))) * lens, max(S - depth, 0.0));
+    }
     vec2 at = st - n * to_uv * off;
 
     // Frost: full on the centre line, half at the rim, so the mirrored copy in
@@ -297,9 +312,9 @@ if (liquid > 0.5) {
             roundedBox(p + e.yx, box, radius, exponent) - roundedBox(p - e.yx, box, radius, exponent)));
         edge_d = d / clamp(slope, 0.5, 1.0);
         inside = clamp(0.5 - edge_d / aa, 0.0, 1.0);
-        gw = max(floor(CRY_EDGE_WIDTH / aa + 0.5), 1.0) * aa;
         line_w = contour > 0.0 ? max(floor(contour / aa + 0.5), 1.0) * aa : 0.0;
-        band = clamp((gw + edge_d) / aa + 0.5, 0.0, 1.0);
+        // The outermost screen pixel gets all of it, at any scale.
+        band = exp(-CRY_EDGE_DECAY * max(-edge_d - 0.5 * aa, 0.0));
         float lit = pow(abs(n.y), CRY_EDGE_FALL);
         lobes = mix(CRY_EDGE_FLOOR, 1.0, lit);
         face += (1.0 - face) * glint * CRY_GLOW * lit * exp(-depth / CRY_GLOW_DEPTH);
@@ -308,8 +323,8 @@ if (liquid > 0.5) {
         vec3 here = texture2D(HALF_TEX, st * half_k).rgb;
         float hy = dot(here, LUMA);
         vec3 shine = sqrt(clamp(vec3(hy) + (here - hy) * LIQ_GLINT_SAT, 0.0, 1.0));
-        shine = mix(shine, vec3(1.0), crystal * CRY_EDGE_WHITE);
-        face = 1.0 - (1.0 - face) * (1.0 - glint * lobes * band * shine);
+        vec3 added = vec3(CRY_EDGE_ADD * mix(CRY_EDGE_DARK, 1.0, smoothstep(0.0, CRY_EDGE_LIT_AT, hy)));
+        face = crystal > 0.5 ? face + glint * lobes * band * added : 1.0 - (1.0 - face) * (1.0 - glint * lobes * band * shine);
     }
     rgb = face + (hash(px) - 0.5) * grain;
 
@@ -355,6 +370,8 @@ if (liquid > 0.5) {
     rgb = mix(rgb, vec3(0.0), clamp(1.0 - abs(d + 0.6) / 0.8, 0.0, 1.0) * outline);
     rgb += (hash(px) - 0.5) * grain;
 }
+if (feather > 0.0)
+    inside *= smoothstep(0.0, feather, -d);
 cogl_color_out = vec4(clamp(rgb, 0.0, 1.0), 1.0) * inside * (1.0 - fade_out);
 `;
 
@@ -524,6 +541,18 @@ function paintSource(context) {
     return {fb, x: 0, y: 0, scale: fb.get_width() / stage.width, borrowed};
 }
 
+// For a layer that shows its host's copy, which lies where the stage view is
+// even while a fading parent draws both offscreen.
+function hostedSource(context, host) {
+    const source = paintSource(context);
+    if (!source.borrowed)
+        return source;
+    if (!paintingView)
+        return {...source, scale: host._drawn?.scale ?? 1};
+    const {x, y} = paintingView.layout;
+    return {...source, x, y, scale: paintingView.get_scale()};
+}
+
 // What to copy: the actor's box grown by `room` and by `pad`, in the source
 // framebuffer's pixels. The pad gives the blur real pixels past the edges
 // instead of smearing the last row. Sized from the actor, not what's on screen:
@@ -634,6 +663,7 @@ export const LiveGlassEffect = GObject.registerClass({
         this._levels = null;
         this._applied = this._sampled = null;
         this._drawn = null;
+        this._hosted = null;
     }
 
     // One target per blur level, kept while they still fit: copies change size
@@ -791,6 +821,9 @@ export const LiveGlassEffect = GObject.registerClass({
         set('mirror_band', t?.mirrorBand ?? 1);
         set('mirror_reach', t?.mirrorReach ?? 0);
         set('shade', t?.shade ?? 0);
+        set('feather', u.feather ?? 0);
+        set('rim_depth', u.rimDepth ?? 0);
+        set('rim_throw', u.rimThrow ?? 0);
     }
 
     vfunc_paint_node(node, paintContext, _flags) {
@@ -799,8 +832,9 @@ export const LiveGlassEffect = GObject.registerClass({
         // Clone paints (workspace thumbnails) have no stage pixels behind them.
         if (!u || actor.is_in_clone_paint() || !actor.width || !actor.height)
             return;
-        const source = paintSource(paintContext);
-        const box = source.borrowed ? this._drawn : this._refresh(node, paintContext, source, actor, u);
+        const host = this._layer.host?._liveEffect ?? null;
+        const source = host ? hostedSource(paintContext, host) : paintSource(paintContext);
+        const box = host ? this._share(host, source) : source.borrowed ? this._drawn : this._refresh(node, paintContext, source, actor, u);
         if (!box)
             return;
 
@@ -816,7 +850,7 @@ export const LiveGlassEffect = GObject.registerClass({
         const fade = this._layer.get_paint_opacity() / 255;
         // Mapped by the copy's own offset, a held backdrop rode along with the
         // opening menu and jumped back when the hold ended.
-        const at = this._layer.holding && !source.borrowed
+        const at = host || this._layer.holding && !source.borrowed
             ? placeIn(actor, source, shown)
             : {ox: shown.ox, oy: shown.oy, kx: box.scale, ky: box.scale};
 
@@ -881,6 +915,31 @@ export const LiveGlassEffect = GObject.registerClass({
         const [x, w] = ends(shown.x + at.ox, actor.width, at.kx);
         const [y, h] = ends(shown.y + at.oy, actor.height, at.ky);
         return [x, y, w, h];
+    }
+
+    // The host's copy instead of one of our own: many pieces over one sheet
+    // cost one blur and a single pass each. The host paints first.
+    _share(host, {fb}) {
+        if (!host._drawn || !host._glass)
+            return null;
+        if (this._hosted !== host._glass || !this._glass) {
+            const templates = shaderTemplates(fb.get_context());
+            this._glass = templates.glass.copy();
+            this._glass.set_layer_texture(0, host._up[0].texture);
+            // Round a piece lies the host's blur, not the bare desktop: its
+            // hairline is a shade of that, or text behind shows in it as dashes.
+            this._glass.set_layer_texture(2, host._up[0].texture);
+            this._shadowPipeline = templates.shadow.copy();
+            this._shadow = new ShadowPainter(this._shadowPipeline);
+            this._hosted = host._glass;
+            this._levels = this._applied = null;
+            this._uv = [];
+        }
+        this._down = host._down;
+        this._bindLevels(host._levels.half, host._levels.deep);
+        [this._capW, this._capH] = [host._capW, host._capH];
+        this._drawn = host._drawn;
+        return this._drawn;
     }
 
     // A new copy of what's behind, blurred. Returns its box, or null off screen.
@@ -963,14 +1022,17 @@ class SuperGGlassLayer extends St.Widget {
     // chrome: the dock and the top bar, which carry icons or text that adapts
     // to the backdrop. They stay clear; everything else carries text in the
     // theme's colour and gets liquid glass's reading treatment at any size.
+    // host: a live layer painted before this one and reaching past it, whose copy
+    // of what's behind it shows instead of making its own.
     // keep: hold the blur targets while hidden, for a surface that is shown
     // often and kept between shows (the drawer): making them again cost its
     // first frame.
     _init({style, shapeSource = null, radius = null, track = null, smoothing = 0.5, live = true, shadow = true, guard = 1,
-        reach = NO_ROOM, thicken = 0, chrome = false, keep = false}) {
+        reach = NO_ROOM, thicken = 0, chrome = false, keep = false, host = null}) {
         // Only the wallpaper copy is larger than the layer and needs clipping.
         super._init({x_expand: true, y_expand: true, clip_to_allocation: !live, reactive: false});
         this._live = live;
+        this.host = host;
         this.uniforms = null;
         this._style = style;
         this._shapeSource = shapeSource;
@@ -1243,18 +1305,25 @@ class SuperGGlassLayer extends St.Widget {
         };
         if (liquid) {
             const small = Math.min(...size);
-            const tone = liquidTone(s.lightText > 0.5, s.clarity, small, this._thicken, this._chrome, s.crystal);
+            const tone = s.control ? controlTone(s.lightText > 0.5, s.clarity)
+                : liquidTone(s.lightText > 0.5, s.clarity, small, this._thicken, this._chrome, s.crystal);
             // The flush top bar runs edge to edge: no rim, no contour, or
             // they'd draw a box round the top of the screen.
             const edged = s.rim > 0;
             Object.assign(this.uniforms, {
-                blur: liquidFrost(s.clarity, small, this._thicken, this._chrome, s.crystal), grain: LIQ_DITHER,
+                blur: s.control ? controlFrost(s.clarity) : liquidFrost(s.clarity, small, this._thicken, this._chrome, s.crystal), grain: LIQ_DITHER,
                 tone: {...tone, hold: LIQ_HOLD, glint: edged ? s.crystal ? CRY_GLINT : LIQ_GLINT : 0,
-                    ...crystalEdge(edged && s.crystal ? s : null, small), contour: s.outline > 0 ? LIQ_CONTOUR : 0,
+                    ...crystalEdge(edged && s.crystal ? s : null, small), ...s.control ? {shade: 0} : {}, contour: s.outline > 0 ? LIQ_CONTOUR : 0,
                     pull: Math.min(BLEED_PULL * small, bleedPad(small))},
                 shadow: shadow ? liquidShadow(s.shadowStyle, small) : null,
                 vibrant: smooth(LIQ_SMALL, LIQ_BIG, small) * LIQ_SHADOW_VIBRANT,
             });
+            if (s.control) {
+                Object.assign(this.uniforms, {shadow: shadow && s.shadowStyle !== 'none' ? CONTROL_SHADOW : null, vibrant: 0,
+                    rimDepth: Math.min(CONTROL_RIM, small * CONTROL_RIM_SHARE), rimThrow: Math.min(CONTROL_THROW * small, CONTROL_THROW_MAX)});
+            }
+            if (s.veil)
+                Object.assign(this.uniforms, {blur: Math.max(VEIL_FROST, controlFrost(s.clarity)), lens: 0, rimDepth: 0, shadow: null, feather: VEIL_FEATHER, tone: VEIL_TONE});
         } else if (s.liquid) {
             // The overview's wallpaper backdrop keeps the static glass it had.
             Object.assign(this.uniforms, {blur: Math.max(s.blur * 1.6, 11), rim: 1,
@@ -1342,6 +1411,41 @@ const CRY_BANDS = {
 // Their frost, in points on small and big panels: what's behind is colour and
 // shape, never words. Tinted multiplies it.
 const CRY_FROST = {small: 11, big: 14, tinted: 1.5};
+
+// The Control Center's pieces, measured on macOS 27 (backdrop luma 78, 119 and
+// 177 shows as 85, 99 and 150, its colour 1.2 times as strong): one band for
+// every size, or neighbours differ. The white end sits a little lower than
+// Apple's 0.79, for white text over a bright wallpaper.
+const CONTROL_BANDS = {
+    light: {clear: [0.58, 1.0, 1.0], regular: [0.7, 1.0, 0.8], tinted: [0.85, 1.0, 0.5]},
+    dark: {clear: [0.08, 0.78, 1.2], regular: [0.1, 0.62, 1.15], tinted: [0.1, 0.42, 0.9]},
+};
+// Its lens, on a 63 pt control: 12 pt deep, and what's under the middle shows
+// 4.5 pt in from the edge.
+const CONTROL_RIM = 12;
+const CONTROL_RIM_SHARE = 0.2;
+const CONTROL_THROW = 2;
+const CONTROL_THROW_MAX = 126;
+// Barely there: the edge does the separating.
+const CONTROL_SHADOW = [2, 8, 0.12, 0, 1, 0, 0, 1, 0];
+const CONTROL_FROST = {clear: 3, regular: 5, tinted: 11};
+
+const betweenEnds = (ends, clarity, mix) => (clarity <= LIQ_REGULAR_AT ? mix(ends.clear, ends.regular, clarity / LIQ_REGULAR_AT)
+    : mix(ends.regular, ends.tinted, (clarity - LIQ_REGULAR_AT) / (1 - LIQ_REGULAR_AT)));
+
+export function controlTone(dark, clarity) {
+    const [black, white, chroma] = betweenEnds(CONTROL_BANDS[dark ? 'dark' : 'light'], clarity, lerpAll);
+    return {lo: black, hi: white, black, white, chroma, bleed: 0};
+}
+
+const controlFrost = clarity => betweenEnds(CONTROL_FROST, clarity, lerp);
+
+// Under the pieces the desktop itself goes soft, fading out round them, so
+// what shows between them doesn't compete. Blur only: no tone, no edge.
+const VEIL_FROST = 8;
+export const VEIL_FEATHER = 30;
+const VEIL_TONE = {lo: 0, hi: 1, chroma: 1, bleed: 0, hold: 1, glint: 0, contour: 0, pull: 0,
+    crystal: 0, mirror: 0, mirrorBand: 1, mirrorReach: 0, shade: 0};
 
 // Frost in points: chrome 4.5, big panels 8.5 at regular; clear 0.35 of
 // that (0.65 still frosted text behind past reading), tinted 2.2 times
@@ -1449,9 +1553,9 @@ export function liquidBarLuminance(wall, settings, iface, height) {
 // What dark glass of short side `small` shows over a backdrop of gamma luma
 // y, as gamma luma: liquid glass maps it into its band, frosted glass lays
 // its tint over it.
-export function darkGlassFace(y, c, settings, small) {
+export function darkGlassFace(y, c, settings, small, control = false) {
     if (isLiquid(settings)) {
-        const {lo, hi} = liquidTone(true, settings.get_double('glass-clarity'), small, 0, false, isCrystal(settings));
+        const {lo, hi} = control ? controlTone(true, settings.get_double('glass-clarity')) : liquidTone(true, settings.get_double('glass-clarity'), small, 0, false, isCrystal(settings));
         return Math.min(Math.max(lo + (hi - lo) * y, 0), 1);
     }
     const alpha = glassAlpha(c, settings);

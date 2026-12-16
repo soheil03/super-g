@@ -13,6 +13,7 @@ import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
 import AppearanceModule from './modules/appearance.js';
 import PanelModule from './modules/panel.js';
 import GlassModule from './modules/glass.js';
+import ControlModule from './modules/control.js';
 import DrawerModule from './modules/drawer.js';
 import IconsModule from './modules/icons.js';
 import {engine} from './lib/engine.js';
@@ -70,6 +71,8 @@ const MODULES = {
         ['wack-lockscreen-clock@rinzler69-wastaken.github.com']), {onlyWhenLocked: true}),
     panel: PanelModule,
     glass: GlassModule,
+    // After the glass it is made of and the window extras that add to the grid.
+    control: ControlModule,
     drawer: DrawerModule,
     hotcorners: engine('hotcorners', 'custom-hot-corners-extended@G-dH.github.com', ['custom-hot-corners-extended@G-dH.github.com'], {
         configure() {

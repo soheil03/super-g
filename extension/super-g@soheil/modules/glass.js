@@ -47,6 +47,10 @@ const FOLDER_BLUR_MS = 220;
 // would fall under this contrast, and back once it clears the second.
 const LIGHT_BELOW = 3;
 const DARK_ABOVE = 3.6;
+// The Control Center keeps its light text longer, as Apple's does: bold, on small
+// pieces whose lines set them off.
+const CONTROL_LIGHT_BELOW = 2.5;
+const CONTROL_DARK_ABOVE = 2.9;
 const BANNER_SETTLE_MS = 50;
 const CLEAR_SURFACE = 'background-color: transparent; background-image: none; border: none; box-shadow: none;';
 
@@ -159,7 +163,7 @@ export default class GlassModule extends Module {
                 self._ensureBox(this);
                 self._toneMenu(this);
                 if (args[0])
-                    self._menus.get(this)?.glass.holdFor(BoxPointer.POPUP_ANIMATION_TIME, openRoom(this));
+                    self.holdMenu(this, BoxPointer.POPUP_ANIMATION_TIME, openRoom(this));
             });
             return self._origPointerOpen.call(this, ...args);
         };
@@ -167,7 +171,7 @@ export default class GlassModule extends Module {
         pointerProto.close = function (...args) {
             self.guard(() => {
                 if (args[0])
-                    self._menus.get(this)?.glass.holdFor(BoxPointer.POPUP_ANIMATION_TIME);
+                    self.holdMenu(this, BoxPointer.POPUP_ANIMATION_TIME);
             });
             return self._origPointerClose.call(this, ...args);
         };
@@ -372,6 +376,8 @@ export default class GlassModule extends Module {
             this._dropOverview();
         for (const glass of all.filter(Boolean))
             glass.setStyle(this._light.has(glass) ? this._styleLight : this._style);
+        for (const entry of this._menus.values())
+            this._stylePieces(entry);
         for (const folder of folders)
             folder.wash.style = this._washStyle();
         this._syncPanelGlass();
@@ -501,13 +507,14 @@ export default class GlassModule extends Module {
     // Light glass where dark glass would turn a bright backdrop into a grey
     // slab under its white text; the surface's parent carries the class, so the
     // shell sheet's light rules reach the surface and everything in it.
-    _tone(glass, holder, rect) {
+    _tone(glass, holder, rect, control = false) {
         let light = false;
         if (adaptiveTone(this.settings) && rect?.width > 0 && rect?.height > 0) {
             const y = backdropLuma(rect, this._iface.get_string('color-scheme') === 'prefer-dark');
-            const face = darkGlassFace(y, this._palette(true), this.settings, Math.min(rect.width, rect.height)) ** 2.2;
+            const face = darkGlassFace(y, this._palette(true), this.settings, Math.min(rect.width, rect.height), control) ** 2.2;
             const contrast = 1.05 / (face + 0.05);
-            light = contrast < (this._light.has(glass) ? DARK_ABOVE : LIGHT_BELOW);
+            const was = this._light.has(glass);
+            light = contrast < (control ? was ? CONTROL_DARK_ABOVE : CONTROL_LIGHT_BELOW : was ? DARK_ABOVE : LIGHT_BELOW);
         }
         this._setLight(glass, holder, light);
     }
@@ -569,7 +576,8 @@ export default class GlassModule extends Module {
         const x = side === St.Side.LEFT ? sx + sw : side === St.Side.RIGHT ? sx - w : clampX(sx + sw / 2 - w / 2);
         const y = side === St.Side.BOTTOM ? sy - h : side === St.Side.TOP ? sy + sh : clampY(sy + sh / 2 - h / 2);
         // The menu's actor: quick settings' submenus sit beside its box.
-        this._tone(entry.glass, box._superGMenuActor ?? box, {x, y, width: w, height: h});
+        this._tone(entry.glass, box._superGMenuActor ?? box, {x, y, width: w, height: h}, !!entry.pieces);
+        this._stylePieces(entry);
     }
 
     // Where a surface shows: where it last was, or centred on its monitor.
@@ -673,7 +681,25 @@ export default class GlassModule extends Module {
 
     // For what resizes a menu from outside, like a quick settings submenu.
     holdMenu(box, ms, room = null) {
-        this._menus.get(box)?.glass.holdFor(ms, room);
+        const entry = this._menus.get(box);
+        for (const glass of entry?.pieces?.layers() ?? [entry?.glass])
+            glass?.holdFor(ms, room);
+    }
+
+    // The Control Center is made of pieces: they take the place of the menu's one
+    // sheet of glass, and its tone. pieces: {layers(), setStyle(style)}, or null.
+    setPieces(box, pieces) {
+        const entry = this._menus.get(box);
+        if (!entry)
+            return false;
+        entry.pieces = pieces;
+        entry.glass.visible = !pieces;
+        this._stylePieces(entry);
+        return true;
+    }
+
+    _stylePieces(entry) {
+        entry.pieces?.setStyle({...this._light.has(entry.glass) ? this._styleLight : this._style, control: true});
     }
 
     _ensureMenu(menu) {

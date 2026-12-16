@@ -6,7 +6,7 @@
 tokens/palette.json ──► lib/themeGen.js ──► GTK4 CSS (inline block in ~/.config/gtk-4.0/gtk.css)
                                         ├─► GTK3 themes ~/.local/share/themes/Super-G[-dark] (@import adw-gtk3 + overrides)
                                         └─► shell CSS (LiveStylesheet, scoped under #uiGroup)
-extension.js ── MODULES (in order) ──► Module (ours)   appearance, panel, glass, drawer
+extension.js ── MODULES (in order) ──► Module (ours)   appearance, panel, glass, control, drawer
                                    └─► Engine (vendor) corners, dock, dockmotion, blur, windows, hotcorners, gestures, launcher
 ```
 
