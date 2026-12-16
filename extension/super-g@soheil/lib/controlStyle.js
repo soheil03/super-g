@@ -7,6 +7,8 @@ export const ROOT = 'super-g-cc';
 export const LIGHT_ROOT = `${ROOT}-light`;
 // The gap between a control and its submenu; GNOME's own between rows.
 export const GAP = 12;
+// Between notifications.
+const CARD_GAP = 8;
 // macOS's system blue, for the glyph on a white badge.
 const BLUE = '#0a7aff';
 
@@ -96,9 +98,10 @@ ${[
         r('.quick-toggle-menu .header .title', 'font-size: 15px; font-weight: 700;'),
         r('.quick-toggle-menu .header .icon', 'icon-size: 18px; padding: 9px; border-radius: 99px;'),
         r('.quick-toggle-menu .popup-menu-item', 'font-size: 14px; border-radius: 12px;'),
-        r('.kiwi-notifications', 'max-width: none; padding: 8px 10px 10px;'),
+        // The last card's gap is part of the bottom padding.
+        r('.kiwi-notifications', `max-width: none; padding: 8px 10px ${10 - CARD_GAP}px;`),
         r('.kiwi-notifications .kiwi-header-label', 'font-size: 14px; font-weight: 600;'),
-        r('.kiwi-notifications .message', 'border-radius: 18px; margin: 0;'),
+        r('.kiwi-notifications .message', `border-radius: 18px; margin: 0 0 ${CARD_GAP}px !important;`),
         colours(SCOPE, DARK, {badge: '#ffffff', glyph}),
         colours(`${SCOPE}.${LIGHT_ROOT}`, LIGHT, {badge: glyph, glyph: '#ffffff'}),
     ].join('\n')}

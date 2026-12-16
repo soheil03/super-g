@@ -8,6 +8,7 @@ Add a row each time, and copy the newest one into the README.
 
 | Super G | Ubuntu | GNOME Shell | Mutter | GTK 4 | libadwaita | Session | How it was tested |
 |---|---|---|---|---|---|---|---|
+| 1.22.0 | 26.10 | 51.0 | 51.0 | 4.24.1 | 1.10.0 | Wayland, 100% scale | Headless shell with a copy of the real settings: `tests/desktop.js` (real pointer, real Wayland drags, with and without desktop icons), `tests/control.js`, `tests/integration.js`, a lock cycle, notification screenshots. Real-desktop check still to do |
 | 1.21.0 | 26.10 | 51.0 | 51.0 | 4.24.1 | 1.10.0 | Wayland, 100%, 133% and 167% scale, two stacked monitors | Headless shell with a copy of the real settings: `tests/folders.js` (real pointer and keyboard), `tests/control.js`, `tests/crystal.js`, `tests/integration.js`, dark and light screenshots. Real-desktop check still to do |
 | 1.20.0 | 26.10 | 51.0 | 51.0 | 4.24.1 | 1.10.0 | Wayland, 100%, 125%, 133%, 167% and 200% scale | Headless shell with a copy of the real settings: `tests/control.js` (real pointer), `tests/crystal.js`, `tests/integration.js`, dark and light screenshots, `tools/probe-glass.js`. Real-desktop check still to do |
 | 1.19.1 | 26.10 | 51.0 | 51.0 | 4.24.1 | 1.10.0 | Wayland, 100%, 125% and 167% scale | Headless shell with a copy of the real settings: `tests/crystal.js` (edge on whole screen pixels at 125%), `tests/integration.js`, edges compared pixel by pixel at 100% and 167%, `tools/probe-glass.js`. Real-desktop check still to do |

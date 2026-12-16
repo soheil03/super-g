@@ -183,6 +183,27 @@
       <default>'overview'</default>
       <summary>What holding the Super key and letting go does</summary>
     </key>
+    <key name="module-filedrag" type="b">
+      <default>true</default>
+      <summary>Files dragged onto the dock: hold over an app, drop on the Trash</summary>
+    </key>
+    <key name="module-desktop" type="b">
+      <default>true</default>
+      <summary>Click the empty desktop to move windows aside, and again to bring them back</summary>
+    </key>
+    <key name="dock-drag-switch" type="b">
+      <default>true</default>
+      <summary>Hold dragged files over a running app to bring its window forward</summary>
+    </key>
+    <key name="dock-drag-delay" type="i">
+      <range min="150" max="2000"/>
+      <default>500</default>
+      <summary>How long to hold them there, in milliseconds</summary>
+    </key>
+    <key name="dock-drag-trash" type="b">
+      <default>true</default>
+      <summary>Drop dragged files on the dock's Trash to trash them</summary>
+    </key>
     <key name="dock-launch-bounce" type="b">
       <default>true</default>
       <summary>Bounce a dock icon while its app starts</summary>

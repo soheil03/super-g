@@ -13,7 +13,7 @@ Built for **Ubuntu 26.04 LTS / GNOME 50** and **Ubuntu 26.10 / GNOME 51**. An in
 ## Highlights
 
 - **Liquid glass that is really live.** Menus, the dock, the top bar, the app drawer and notifications blur what is actually behind them, frame by frame, with a refracting rim, a lit edge and a soft shadow. Two styles (frosted, or Liquid after Apple's model) and one Clear-to-Tinted slider.
-- **A dock that moves like macOS.** Cosine-bell magnification, bounce on launch, running dots, minimize into the icon, previews, trash and mounts. Icons become squircle tiles.
+- **A dock that moves like macOS.** Cosine-bell magnification, bounce on launch, running dots, minimize into the icon, previews, trash and mounts. Drop files on the Trash, or hold them over an app to switch to it. Icons become squircle tiles.
 - **An app drawer you will actually use.** Popup from the dock, fullscreen, or GNOME's overview: search, category pills, most used, pinned apps, right-click menus, drag to the dock.
 - **One theme for everything.** GTK4/libadwaita, GTK3, Flatpak, shell menus, quick settings, calendar and dialogs share four palettes and seven accents, in light and dark.
 - **Top bar your way.** Floating, islands or adaptive; text colour follows the wallpaper; rounded window corners with shadows.
@@ -35,6 +35,7 @@ Built for **Ubuntu 26.04 LTS / GNOME 50** and **Ubuntu 26.10 / GNOME 51**. An in
 
 | Super G | Ubuntu | GNOME Shell | GTK 4 | libadwaita | Session |
 |---|---|---|---|---|---|
+| 1.22.0 | 26.10 | 51.0 | 4.24.1 | 1.10.0 | Wayland |
 | 1.21.0 | 26.10 | 51.0 | 4.24.1 | 1.10.0 | Wayland |
 | 1.20.0 | 26.10 | 51.0 | 4.24.1 | 1.10.0 | Wayland |
 | 1.19.1 | 26.10 | 51.0 | 4.24.1 | 1.10.0 | Wayland |

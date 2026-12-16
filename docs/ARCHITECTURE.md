@@ -6,7 +6,7 @@
 tokens/palette.json ──► lib/themeGen.js ──► GTK4 CSS (inline block in ~/.config/gtk-4.0/gtk.css)
                                         ├─► GTK3 themes ~/.local/share/themes/Super-G[-dark] (@import adw-gtk3 + overrides)
                                         └─► shell CSS (LiveStylesheet, scoped under #uiGroup)
-extension.js ── MODULES (in order) ──► Module (ours)   appearance, panel, glass, control, drawer
+extension.js ── MODULES (in order) ──► Module (ours)   appearance, panel, glass, control, drawer, filedrag, desktop
                                    └─► Engine (vendor) corners, dock, dockmotion, blur, windows, hotcorners, gestures, launcher
 ```
 
@@ -16,7 +16,7 @@ A module is a class with `enable()` (may be async) and `disable()`, built on
 `lib/module.js`. `extension.js` starts and stops modules one after another in
 `MODULES` order. A module is wanted when `module-<name>` is on, it isn't in
 `broken-modules`, and, while the screen is locked, its upstream declares
-`unlock-dialog`. Modules with `needsDock` (glass, drawer, dockmotion, windows)
+`unlock-dialog`. Modules with `needsDock` (glass, drawer, filedrag, dockmotion, windows)
 stop on lock too, and whenever the dock goes away or comes back, for any reason:
 before the dock when it leaves, and they restart on top of the new one. Errors in `enable()` or in guarded callbacks go to `reportError`:
 the module stops, is added to `broken-modules` for this session (the list

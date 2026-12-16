@@ -145,3 +145,9 @@
 - `GlassLayer({live: false})` (the overview's backdrop) ignores most edge settings; it must not force a `rim`, or the whole screen gets an edge line.
 - At shutdown `Main.panel` and the tray are destroyed first, then main.js's nested loop still fires timeouts. `Module.halt()` runs on uiGroup's `destroy`; a `global` `shutdown` handler of ours would come after that loop. A `PowerToggle already disposed` line there is GNOME's own.
 - `Clutter.Text.cursor_visible = false` also hides the selection: `lib/cursorBlink.js` stays solid while text is selected.
+- File drags (`modules/filedrag.js`): `Main.xdndHandler` reports Wayland drags too, but only where they are, never a drop. `SELECTION_DND` can be read while the drag lasts and is gone right after, so read the list early; a drop is a `drag-end` with the button up (Escape leaves it down).
+- The stage gets no events for clicks on a window, not even `captured-event`. For the desktop icons' window (`modules/desktop.js`), look at `global.get_pointer()` when it takes the focus and then on each `add_user_active_watch` of the idle monitor, which fires once per add.
+- Desktop Icons NG paints its empty window at alpha 1 of 255 and a highlight under the pointer on an icon, so one pixel tells an icon from empty desktop. `WindowActor.paint_to_content(clip)` takes the clip in stage coordinates, not the window's.
+- A message's bottom margin is inside its wrapper's allocation: `lib/notificationStack.js` has to take it off, or the stack's peeking strips are clipped away.
+- Offscreen effects on a magnified dock icon draw at its resting size and look pixelated. Change opacity instead.
+- `--mode=ubuntu` sandboxes run Desktop Icons NG, which catches drops on the desktop. `shell-test.sh` gives them a Desktop of their own. Trash tests need a sandbox on the home folder's disk.

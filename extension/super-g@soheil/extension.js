@@ -16,6 +16,8 @@ import GlassModule from './modules/glass.js';
 import ControlModule from './modules/control.js';
 import DrawerModule from './modules/drawer.js';
 import IconsModule from './modules/icons.js';
+import FileDragModule from './modules/filedrag.js';
+import DesktopModule from './modules/desktop.js';
 import {engine} from './lib/engine.js';
 import {configureDock, configureDockMotion, onceOnly} from './lib/dockStyle.js';
 import {configureBlur} from './lib/blurSetup.js';
@@ -74,6 +76,7 @@ const MODULES = {
     // After the glass it is made of and the window extras that add to the grid.
     control: ControlModule,
     drawer: DrawerModule,
+    filedrag: FileDragModule,
     hotcorners: engine('hotcorners', 'custom-hot-corners-extended@G-dH.github.com', ['custom-hot-corners-extended@G-dH.github.com'], {
         configure() {
             // Corners live on paths of their own, so a schema can't give them defaults.
@@ -93,6 +96,8 @@ const MODULES = {
         },
     }),
     gestures: engine('gestures', 'touchpad-gesture-customization@coooolapps.com'),
+    // Shares the gestures' Show Desktop.
+    desktop: DesktopModule,
     launcher: engine('launcher', 'superbar@Furkan-rgb.github.io', ['superbar@Furkan-rgb.github.io'], {
         configure() {
             this.ext._active.get('glass')?.attachLauncher();

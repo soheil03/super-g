@@ -63,6 +63,8 @@ const MODULES = [
     ['drawer', 'App drawer', 'Glass popup from the dock: search, categories, most-used apps'],
     ['glass', 'Glass', 'Super G glass for the top bar, dock, menus, popups and overview'],
     ['control', 'Control Center', 'Quick settings as floating glass controls, in GNOME\'s own layout'],
+    ['filedrag', 'File drags on the dock', 'Hold files over an app to switch to it, drop them on the Trash'],
+    ['desktop', 'Click desktop to show it', 'A click on the empty desktop moves windows aside'],
     ['blur', 'Classic blur', 'Blur my Shell engine (legacy; off by default)'],
     ['dock', 'Dock', 'Autohide, intellihide, previews, trash and mounts'],
     ['dockmotion', 'Dock motion', 'Hover, press, launch and attention motion'],
@@ -391,6 +393,11 @@ export default class SuperGPrefs extends ExtensionPreferences {
                     switchRow(dock, 'show-trash', 'Trash'),
                     switchRow(dock, 'show-mounts', 'Drives and mounts'),
                 ]),
+                group('Dragging files', [
+                    switchRow(s, 'dock-drag-switch', 'Hold over an app to switch to it', 'Brings its window forward, so you can drop the files there'),
+                    spinRow(s, 'dock-drag-delay', 'Hold time', {lower: 150, upper: 2000, step: 50, subtitle: 'Milliseconds'}),
+                    switchRow(s, 'dock-drag-trash', 'Drop on the Trash', 'Moves the files to the Trash, where they can be restored'),
+                ]),
                 group('Motion', [
                     switchRow(motion, 'custom-launch-enabled', 'Launch animation'),
                     switchRow(motion, 'custom-press-enabled', 'Press animation'),
@@ -432,6 +439,9 @@ export default class SuperGPrefs extends ExtensionPreferences {
             group('Corners', [
                 spinRow(corners, 'border-width', 'Border width', {lower: 0, upper: 4, step: 1}),
                 switchRow(corners, 'keep-shadow-for-maximized-fullscreen', 'Shadow when maximized'),
+            ]),
+            group('Desktop', [
+                switchRow(s, 'module-desktop', 'Click the desktop to show it', 'Windows slide aside; another click brings them back'),
             ]),
             group('Top bar title', [
                 switchRow(windows, 'show-window-title', 'Focused window in the top bar'),

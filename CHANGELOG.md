@@ -2,6 +2,20 @@
 
 Tested versions are in [docs/UPGRADING.md](docs/UPGRADING.md).
 
+## 1.22.0 - 2026-12-16
+
+### Added
+- Drag files onto the dock's Trash to trash them. Escape cancels. Files that can't be trashed stay where they are, with a notification. Needs a mouse or touchpad: a touch drag trashes nothing.
+- Hold dragged files over a running app in the dock and its latest window comes forward, minimized or on another workspace too, so you can drop them there. The hold time is adjustable, and a hidden dock comes up when the drag reaches its edge. Settings → Dock → Dragging files.
+- Click the empty desktop and the windows slide aside; click again and they return, with the same one focused. Works with and without desktop icons. Settings → Windows → Desktop.
+- Development: `tests/desktop.js`.
+
+### Changed
+- Notifications in quick settings have a gap between them.
+
+### Fixed
+- Test shells no longer use the real Desktop folder.
+
 ## 1.21.0 - 2026-12-16
 
 ### Added

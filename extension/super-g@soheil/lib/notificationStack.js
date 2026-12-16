@@ -31,13 +31,18 @@ function stackOf(group) {
     return {top, stack};
 }
 
+// Each child wraps its card, which keeps the gap to the next one as a margin.
+function gapBelow(wrapper) {
+    return wrapper.get_first_child()?.margin_bottom ?? 0;
+}
+
 function clip(group) {
     const parts = stackOf(group);
     if (!parts)
         return;
     let above = parts.top;
     for (const card of parts.stack) {
-        const from = above.allocation.y2 - card.allocation.y1;
+        const from = above.allocation.y2 - gapBelow(above) - card.allocation.y1;
         const height = card.allocation.get_height();
         if (from <= 0)
             card.remove_clip();
