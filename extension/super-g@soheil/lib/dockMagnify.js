@@ -190,6 +190,9 @@ export class DockMagnifier {
         this._evenDividers(state);
         this._placeDots(state);
         this._hookLaunches(state);
+        for (const adjustment of [dash._boxContainer?.hadjustment, dash._boxContainer?.vadjustment].filter(Boolean))
+            state.watched.push([adjustment, adjustment.connect('changed', () => this._openView(state))]);
+        this._openView(state);
     }
 
     _rowChanged(state) {
@@ -434,6 +437,20 @@ export class DockMagnifier {
         this._refreshVolumes(state);
     }
 
+    // At rest too: the viewport ends at the first and last icon, and cut their
+    // shadows off in a hard line across the glass. A row that scrolls keeps it.
+    _openView(state) {
+        const viewport = state.dash._boxContainer;
+        if (state.clipped || state.gone || !viewport || !('clip_to_view' in viewport))
+            return;
+        const {hadjustment, vadjustment} = viewport;
+        const scrolls = [hadjustment, vadjustment].some(a => a && a.upper > a.page_size);
+        if (viewport.clip_to_view === scrolls)
+            return;
+        viewport.clip_to_view = scrolls;
+        this._refreshVolumes(state);
+    }
+
     // Ancestors keep their volumes cached through an effect's coming and going.
     _refreshVolumes(state) {
         for (let a = state.dash._box; a; a = a.get_parent())
@@ -457,6 +474,7 @@ export class DockMagnifier {
             this._refreshVolumes(state);
         }
         state.clipped = null;
+        this._openView(state);
     }
 
     // Every item along the dock's axis, wherever the engine keeps it: the apps

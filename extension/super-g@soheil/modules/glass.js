@@ -22,7 +22,9 @@ import {Module} from '../lib/module.js';
 import * as Files from '../lib/files.js';
 import {resolve, LIGHT_CLASS} from '../lib/themeGen.js';
 import {backdropLuma, warmBackdrop} from '../lib/backdrop.js';
-import {GlassLayer, glassStyle, shellDark, adaptiveTone, darkGlassFace, wrapWithGlass, unwrap, trackPaintingView, untrackPaintingView, barOverFullscreen} from '../lib/glass.js';
+import {GlassTouch} from '../lib/glassTouch.js';
+import {SceneLight} from '../lib/sceneLight.js';
+import {GlassLayer, relight, setSceneLight, glassStyle, shellDark, adaptiveTone, darkGlassFace, wrapWithGlass, unwrap, trackPaintingView, untrackPaintingView, barOverFullscreen} from '../lib/glass.js';
 
 // A title button with nothing to title (no focused window) keeps its place.
 function isBlank(actor) {
@@ -40,6 +42,8 @@ function isBlank(actor) {
 const DOCK_REACH = 420;
 const ISLAND_CHECK_MS = 100;
 const PREWRAP_MS = 2000;
+// Windows settle and wallpapers load before the light is looked for again.
+const LIGHT_MS = 250;
 // The app grid behind an open folder: how far it blurs, and how fast.
 const FOLDER_BLUR = 'super-g-folder-backdrop';
 const FOLDER_BLUR_RADIUS = 28;
@@ -142,6 +146,8 @@ export default class GlassModule extends Module {
         this._watchedHolders = new WeakSet();
         this._goneHolders = new WeakSet();
         this._style = this._computeStyle();
+        this._watchLight();
+        this._touch = new GlassTouch(this.settings);
 
         this.connect(this._iface, 'changed::color-scheme', () => this._restyle());
         this.connect(this.settings, 'changed', () => this.later('glass-style', 120, () => this._restyle()));
@@ -273,6 +279,27 @@ export default class GlassModule extends Module {
         this.attachLauncher();
     }
 
+    // Crystal's edge turns towards the brightest part of the screen, looked for
+    // again when what's on it changes, never per frame.
+    _watchLight() {
+        this._sceneLight = new SceneLight(relight);
+        setSceneLight(this._sceneLight);
+        const look = (ms = LIGHT_MS) => this.later('light', ms, () => {
+            if (this.settings.get_string('glass-style') === 'crystal' && this.settings.get_double('glass-light') > 0)
+                this._sceneLight.update(this._iface.get_string('color-scheme') === 'prefer-dark');
+        });
+        this._backgroundSettings = new Gio.Settings({schema_id: 'org.gnome.desktop.background'});
+        for (const [obj, signal] of [
+            [this._backgroundSettings, 'changed'], [this._iface, 'changed::color-scheme'],
+            [this.settings, 'changed::glass-style'], [this.settings, 'changed::glass-light'],
+            [Main.layoutManager, 'monitors-changed'], [global.display, 'grab-op-end'],
+            [global.workspace_manager, 'active-workspace-changed'],
+            ...['map', 'destroy', 'minimize', 'unminimize', 'size-changed'].map(s => [global.window_manager, s]),
+        ])
+            this.connect(obj, signal, () => look());
+        look(PREWRAP_MS);
+    }
+
     // Superbar's surface is glass too. Either of the two modules can start last.
     attachLauncher() {
         const material = this.ext._active?.get('launcher')?.instance?._materialLayer;
@@ -302,6 +329,9 @@ export default class GlassModule extends Module {
 
     disable() {
         this.cleanup();
+        this._touch.destroy();
+        setSceneLight(null);
+        this._sceneLight.destroy();
         for (const holder of new Set(this._light.values())) {
             if (!this._goneHolders.has(holder))
                 holder.remove_style_class_name(LIGHT_CLASS);
@@ -515,10 +545,14 @@ export default class GlassModule extends Module {
         let light = false;
         if (adaptiveTone(this.settings) && rect?.width > 0 && rect?.height > 0) {
             const y = backdropLuma(rect, this._iface.get_string('color-scheme') === 'prefer-dark');
-            const face = darkGlassFace(y, this._palette(true), this.settings, Math.min(rect.width, rect.height), control) ** 2.2;
+            // Crystal's dark panels stop short of any face that hides white text,
+            // so their own never says "too bright": judged as the Control Center,
+            // surfaces in one place turn light together.
+            const asControl = control || this.settings.get_string('glass-style') === 'crystal';
+            const face = darkGlassFace(y, this._palette(true), this.settings, Math.min(rect.width, rect.height), asControl) ** 2.2;
             const contrast = 1.05 / (face + 0.05);
             const was = this._light.has(glass);
-            light = contrast < (control ? was ? CONTROL_DARK_ABOVE : CONTROL_LIGHT_BELOW : was ? DARK_ABOVE : LIGHT_BELOW);
+            light = contrast < (asControl ? was ? CONTROL_DARK_ABOVE : CONTROL_LIGHT_BELOW : was ? DARK_ABOVE : LIGHT_BELOW);
         }
         this._setLight(glass, holder, light);
     }
@@ -752,6 +786,8 @@ export default class GlassModule extends Module {
                         this._docks.delete(dock);
                 });
                 this._docks.set(dock, glass);
+                if (dock._box)
+                    this._touch.watch(glass, {hover: [dock._box]});
             }
         };
         this._dockReadyId = this._dockExt.dockManager?.connect('docks-ready', () => this.guard(attach));

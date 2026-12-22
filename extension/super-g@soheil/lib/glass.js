@@ -15,6 +15,7 @@ import Mtk from 'gi://Mtk';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
 import {GLSLEffect} from './glslEffect.js';
+import {edgeAxis} from './sceneLight.js';
 import {ShadowPainter, shadowTemplate, surfaceShadow, uniformLocation} from './softShadow.js';
 import * as Background from 'resource:///org/gnome/shell/ui/background.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
@@ -92,14 +93,40 @@ uniform float feather;
 // points; 0 = the lens every other surface has.
 uniform float rim_depth;
 uniform float rim_throw;
+// Crystal's light (lib/sceneLight.js): the edge's axis, the way to the light,
+// its colour, and how much of all that applies (0: lit from straight above).
+uniform float axis_x;
+uniform float axis_y;
+uniform float sun_x;
+uniform float sun_y;
+uniform float sun_r;
+uniform float sun_g;
+uniform float sun_b;
+uniform float sun;
+// The pointer over it: where (points from the centre) and how much. And how far
+// the control is pressed, 0-1.
+uniform float glow_x;
+uniform float glow_y;
+uniform float glow;
+uniform float press;
 
 // Signed distance to a rounded rectangle whose corners are superellipses
 // (exponent 2 = circle, higher = smoother "continuous" corners).
 float roundedBox(vec2 p, vec2 half_size, float r, float n) {
     vec2 q = abs(p) - half_size + r;
-    vec2 c = max(q, 0.0);
-    float corner = pow(pow(c.x, n) + pow(c.y, n), 1.0 / n);
-    return corner + min(max(q.x, q.y), 0.0) - r;
+    if (min(q.x, q.y) <= 0.0)
+        return max(q.x, q.y) - r;
+    return pow(pow(q.x, n) + pow(q.y, n), 1.0 / n) - r;
+}
+
+// Its gradient: the way out, and as its length how much slower than distance
+// the field runs round a superellipse.
+vec2 boxSlope(vec2 p, vec2 half_size, float r, float n) {
+    vec2 q = abs(p) - half_size + r;
+    vec2 g = q.x > q.y ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
+    if (min(q.x, q.y) > 0.0)
+        g = pow(q / pow(pow(q.x, n) + pow(q.y, n), 1.0 / n), vec2(n - 1.0));
+    return g * vec2(p.x < 0.0 ? -1.0 : 1.0, p.y < 0.0 ? -1.0 : 1.0);
 }
 
 float hash(vec2 p) {
@@ -158,6 +185,20 @@ const float CRY_SOFT = 0.25;
 // eye and darken, and the light that came through gathers at the far wall.
 const float CRY_SHADE = 0.26;
 const float CRY_CAUSTIC = 0.12;
+// The bevel squeezes what it shows, without limit at the very edge. Its taps
+// spread over this many pixels' worth, up to so many points.
+const float CRY_SQUEEZE_SOFT = 2.0;
+const float CRY_SQUEEZE_MAX = 14.0;
+// The scene's light: how much brighter the edge is towards it (and dimmer away
+// from it), and how much of the edge takes its colour.
+const float CRY_SUN_FACING = 0.4;
+const float CRY_SUN_COLOUR = 0.35;
+// The glow under the pointer: its reach in points, what it adds to the face
+// (little: text sits there) and to the edge near it. Pressed glass bends more.
+const float CRY_POINTER_REACH = 38.0;
+const float CRY_POINTER_FACE = 0.08;
+const float CRY_POINTER_EDGE = 0.55;
+const float CRY_PRESS = 0.15;
 `;
 
 // The live pipeline sets uniforms one float at a time (array uniforms from
@@ -191,23 +232,23 @@ if (liquid > 0.5) {
     // Small glass shrinks the lens: at most a quarter of the short side.
     float h = min(LIQ_BEVEL, S * 0.25);
     // The outward normal, from a box at least as round as the bevel, so it
-    // turns through the corners instead of folding along the diagonal.
-    float rr = max(radius, h);
-    vec2 e = vec2(0.5, 0.0);
-    vec2 n = vec2(
-        roundedBox(p + e.xy, box, rr, exponent) - roundedBox(p - e.xy, box, rr, exponent),
-        roundedBox(p + e.yx, box, rr, exponent) - roundedBox(p - e.yx, box, rr, exponent));
-    n = length(n) > 0.0001 ? normalize(n) : vec2(0.0, -1.0);
+    // turns through the corners instead of folding along the diagonal. Nothing
+    // deeper than the edge effects asks for it.
+    vec2 n = vec2(0.0, -1.0);
+    if (depth < max(max(h, mirror_band), CRY_EDGE_REACH))
+        n = normalize(boxSlope(p, box, max(radius, h), exponent));
 
     // Lens: offset = 3h (1 - sqrt(s (2 - s))), never sampling past the centre line.
     float s = clamp(depth / h, 0.0, 1.0);
+    float bend = LIQ_LENS_PULL;
     float off = LIQ_LENS_PULL * h * (1.0 - sqrt(s * (2.0 - s))) * lens;
     off = min(off, max(S * 0.5 - depth, 0.0));
     if (rim_depth > 0.0) {
         // Steep enough to look past the middle: what lies on the centre line
         // shows as a ring a few points in from the edge.
         s = clamp(depth / rim_depth, 0.0, 1.0);
-        off = min(rim_throw * (1.0 - sqrt(s * (2.0 - s))) * lens, max(S - depth, 0.0));
+        bend = rim_throw / rim_depth;
+        off = min(rim_throw * (1.0 + CRY_PRESS * press) * (1.0 - sqrt(s * (2.0 - s))) * lens, max(S - depth, 0.0));
     }
     vec2 at = st - n * to_uv * off;
 
@@ -215,13 +256,23 @@ if (liquid > 0.5) {
     // the bevel stays soft. The half level is smoothed with four taps. Past the
     // bevel the full level is the one Cogl already sampled.
     vec3 full = off > 0.0 ? texture2D(cogl_sampler0, at).rgb : cogl_color_out.rgb;
+    // One pixel of the bevel covers several points of what it shows: a single
+    // tap there turned fine detail into rings. Crystal spreads its taps over them.
+    vec2 across_px = vec2(0.0);
+    if (crystal > 0.5 && off > 0.0) {
+        float squeeze = abs(1.0 - bend * (1.0 - s) / sqrt(max(s * (2.0 - s), 0.0001)));
+        across_px = n * to_uv * min(squeeze * aa * CRY_SQUEEZE_SOFT, CRY_SQUEEZE_MAX);
+        full = 0.5 * (texture2D(cogl_sampler0, at + across_px * 0.25).rgb + texture2D(cogl_sampler0, at - across_px * 0.25).rgb);
+    }
     float to_rim = clamp(1.0 - depth / (S * 0.5), 0.0, 1.0);
     vec3 b = full;
     if (to_rim > 0.0) {
         vec2 ha = at * half_k;
         vec2 hd = vec2(half_du, half_dv) * 0.5;
-        vec3 half_frost = 0.25 * (texture2D(HALF_TEX, ha + hd).rgb + texture2D(HALF_TEX, ha - hd).rgb +
-            texture2D(HALF_TEX, ha + vec2(hd.x, -hd.y)).rgb + texture2D(HALF_TEX, ha - vec2(hd.x, -hd.y)).rgb);
+        vec2 near = across_px * half_k * 0.125;
+        vec2 far = near * 3.0;
+        vec3 half_frost = 0.25 * (texture2D(HALF_TEX, ha + hd + near).rgb + texture2D(HALF_TEX, ha - hd - near).rgb +
+            texture2D(HALF_TEX, ha + vec2(hd.x, -hd.y) + far).rgb + texture2D(HALF_TEX, ha - vec2(hd.x, -hd.y) - far).rgb);
         b = mix(full, half_frost, to_rim);
     }
 
@@ -284,9 +335,17 @@ if (liquid > 0.5) {
     if (shade > 0.0 && depth < h) {
         float wall = 1.0 - depth / h;
         wall *= wall;
-        float toward = dot(n, LIQ_KEY);
+        vec2 key = sun > 0.0 ? normalize(mix(LIQ_KEY, vec2(sun_x, sun_y), sun)) : LIQ_KEY;
+        float toward = dot(n, key);
         face *= 1.0 - shade * CRY_SHADE * wall * (0.3 + 0.7 * max(toward, 0.0));
         face += (1.0 - face) * shade * CRY_CAUSTIC * wall * max(-toward, 0.0) * sqrt(clamp(b, 0.0, 1.0));
+    }
+
+    float pointed = 0.0;
+    if (glow > 0.0) {
+        vec2 to_pointer = (p - vec2(glow_x, glow_y)) / CRY_POINTER_REACH;
+        pointed = glow * (1.0 + press) * exp(-dot(to_pointer, to_pointer));
+        face += (1.0 - face) * CRY_POINTER_FACE * pointed;
     }
 
     // Under SDR the face is held below the rim.
@@ -303,20 +362,23 @@ if (liquid > 0.5) {
     // line as thin on the corners as on the sides.
     float edge_d = d;
     float line_w = contour;
+    // How far a wall is from the side ones, which catch no light.
+    float upright = abs(n.y);
+    float facing = 1.0;
     if (crystal > 0.5) {
         band = 0.0;
+        upright = abs(dot(n, vec2(axis_x, axis_y)));
+        facing = 1.0 + CRY_SUN_FACING * sun * dot(n, vec2(sun_x, sun_y));
     }
     if (crystal > 0.5 && depth < CRY_EDGE_REACH) {
-        float slope = length(vec2(
-            roundedBox(p + e.xy, box, radius, exponent) - roundedBox(p - e.xy, box, radius, exponent),
-            roundedBox(p + e.yx, box, radius, exponent) - roundedBox(p - e.yx, box, radius, exponent)));
+        float slope = length(boxSlope(p, box, radius, exponent));
         edge_d = d / clamp(slope, 0.5, 1.0);
         inside = clamp(0.5 - edge_d / aa, 0.0, 1.0);
         line_w = contour > 0.0 ? max(floor(contour / aa + 0.5), 1.0) * aa : 0.0;
         // The outermost screen pixel gets all of it, at any scale.
         band = exp(-CRY_EDGE_DECAY * max(-edge_d - 0.5 * aa, 0.0));
-        float lit = pow(abs(n.y), CRY_EDGE_FALL);
-        lobes = mix(CRY_EDGE_FLOOR, 1.0, lit);
+        float lit = pow(upright, CRY_EDGE_FALL) * facing;
+        lobes = mix(CRY_EDGE_FLOOR, 1.0, lit) + CRY_POINTER_EDGE * pointed;
         face += (1.0 - face) * glint * CRY_GLOW * lit * exp(-depth / CRY_GLOW_DEPTH);
     }
     if (glint > 0.0 && band > 0.0) {
@@ -324,6 +386,7 @@ if (liquid > 0.5) {
         float hy = dot(here, LUMA);
         vec3 shine = sqrt(clamp(vec3(hy) + (here - hy) * LIQ_GLINT_SAT, 0.0, 1.0));
         vec3 added = vec3(CRY_EDGE_ADD * mix(CRY_EDGE_DARK, 1.0, smoothstep(0.0, CRY_EDGE_LIT_AT, hy)));
+        added *= mix(vec3(1.0), vec3(sun_r, sun_g, sun_b), CRY_SUN_COLOUR * sun);
         face = crystal > 0.5 ? face + glint * lobes * band * added : 1.0 - (1.0 - face) * (1.0 - glint * lobes * band * shine);
     }
     rgb = face + (hash(px) - 0.5) * grain;
@@ -335,10 +398,10 @@ if (liquid > 0.5) {
     if (contour > 0.0 && d > -aa) {
         float line = clamp(0.5 - (edge_d - line_w) / aa, 0.0, 1.0);
         vec2 walls = mix(vec2(LIQ_CONTOUR_SIDE, LIQ_CONTOUR_FLAT), vec2(CRY_CONTOUR_SIDE, CRY_CONTOUR_LIT), crystal);
-        vec3 dark_edge = texture2D(SHARP_TEX, st).rgb * mix(walls.x, walls.y, n.y * n.y);
+        vec3 dark_edge = texture2D(SHARP_TEX, st).rgb * mix(walls.x, walls.y, upright * upright);
         // Apple's side hairline is darker than the glass too. Between a dark
         // panel and a light window a mere shade of the window reads as blur.
-        dark_edge = mix(dark_edge, min(dark_edge, clamp(rgb, 0.0, 1.0) * CRY_CONTOUR_FACE), crystal * (1.0 - n.y * n.y));
+        dark_edge = mix(dark_edge, min(dark_edge, clamp(rgb, 0.0, 1.0) * CRY_CONTOUR_FACE), crystal * (1.0 - upright * upright));
         rgb = mix(dark_edge, clamp(rgb, 0.0, 1.0), inside / max(line, 0.0001));
         inside = line;
     }
@@ -445,6 +508,8 @@ class SuperGGlassEffect extends GLSLEffect {
 // The fewest milliseconds between full copies when only part of a surface changed.
 const PARTIAL_COPY_MS = 50;
 const HOLD_MARGIN_MS = 30;
+// How much a pressed control shrinks (lib/glassTouch.js).
+export const PRESS_SHRINK = 0.03;
 
 // Live glass: each frame, copy the stage pixels behind the actor, blur them
 // with Clutter's native BlurNode and draw the result through the glass
@@ -493,6 +558,28 @@ export function trackPaintingView() {
             global.stage.connect('after-paint', () => (paintingView = null)),
         ];
     }
+}
+
+// The scene's light (lib/sceneLight.js), while the glass module runs.
+let sceneLight = null;
+export function setSceneLight(light) {
+    sceneLight = light;
+}
+
+export function relight() {
+    for (const layer of followers)
+        layer.relight();
+}
+
+const NO_SUN = {axis_x: 0, axis_y: -1, sun_x: 0, sun_y: -1, sun_r: 1, sun_g: 1, sun_b: 1, sun: 0};
+function sunOn(monitor, cx, cy, amount) {
+    const fall = amount > 0 ? sceneLight?.on(monitor, cx, cy) : null;
+    if (!fall)
+        return NO_SUN;
+    const sun = fall.sun * amount;
+    const [axis_x, axis_y] = edgeAxis(fall.x, sun);
+    const [sun_r, sun_g, sun_b] = fall.rgb;
+    return {axis_x, axis_y, sun_x: fall.x, sun_y: fall.y, sun_r, sun_g, sun_b, sun};
 }
 
 export function untrackPaintingView() {
@@ -591,13 +678,15 @@ function placeIn(actor, {x: ox, y: oy, scale}, copy) {
     };
 }
 
+const sameBox = (a, b) => !!b && ['x', 'y', 'width', 'height', 'ox', 'oy'].every(key => a[key] === b[key]);
+
 // Per-frame uniforms: where the shown part lies in the copy, the texel steps of
 // the half-frost and bleed levels, and how much of the copy is real pixels.
 // half_k and wide_k take a level-0 coordinate to those levels: level L holds the
 // copy in ceil(used / 2^L) of its ceil(capacity / 2^L) texels, a slightly
 // different share than level 0 has.
 const UV_UNIFORMS = ['uv_x', 'uv_y', 'uv_w', 'uv_h', 'half_du', 'half_dv', 'wide_du', 'wide_dv', 'used_u', 'used_v',
-    'half_ku', 'half_kv', 'wide_ku', 'wide_kv', 'fade_out', 'aa', 'snap_x', 'snap_y', 'snap_w', 'snap_h'];
+    'half_ku', 'half_kv', 'wide_ku', 'wide_kv', 'fade_out', 'glow_x', 'glow_y', 'glow', 'press', 'aa', 'snap_x', 'snap_y', 'snap_w', 'snap_h'];
 
 // How a level-0 coordinate scales to level L of a copy `used` texels wide in
 // targets of `cap`.
@@ -824,6 +913,9 @@ export const LiveGlassEffect = GObject.registerClass({
         set('feather', u.feather ?? 0);
         set('rim_depth', u.rimDepth ?? 0);
         set('rim_throw', u.rimThrow ?? 0);
+        const sun = u.sun ?? NO_SUN;
+        for (const name of Object.keys(NO_SUN))
+            set(name, sun[name]);
     }
 
     vfunc_paint_node(node, paintContext, _flags) {
@@ -882,7 +974,7 @@ export const LiveGlassEffect = GObject.registerClass({
         }
         const uv = [uvX1, uvY1, uvX2 - uvX1, uvY2 - uvY1,
             2 ** half / this._capW, 2 ** half / this._capH, 2 ** deep / this._capW, 2 ** deep / this._capH, ...used,
-            halfKu, halfKv, wideKu, wideKv, 1 - fade, aa, ...snap];
+            halfKu, halfKv, wideKu, wideKv, 1 - fade, ...this._touch(s, at, source), aa, ...snap];
         UV_UNIFORMS.forEach((name, i) => {
             if (this._uv[i] !== uv[i]) {
                 this._uv[i] = uv[i];
@@ -899,12 +991,22 @@ export const LiveGlassEffect = GObject.registerClass({
         node.add_child(out);
     }
 
+    // The pointer's glow, from the drawn box's centre, and how far the control is
+    // pressed: that shows as its scale.
+    _touch(stretch, at, source) {
+        const {glow} = this._layer;
+        const {width, height} = this.get_actor();
+        const press = this._layer.pressable ? Math.min(Math.max((1 - at.kx / source.scale) / PRESS_SHRINK, 0), 1) : 0;
+        return [glow.x - (width + stretch.right - stretch.left) / 2, glow.y - (height + stretch.bottom - stretch.top) / 2, glow.amount, press];
+    }
+
     // How far the box's centre and half size are from whole screen pixels, in
     // actor pixels. Only at rest: an edge that moves or stretches in whole
     // pixels would step.
     _snap(stretch, at, shown, source) {
         const actor = this.get_actor();
-        const still = !this._layer.holding && !source.borrowed && !Object.values(stretch).some(v => v);
+        const still = !this._layer.holding && !source.borrowed && !Object.values(stretch).some(v => v) &&
+            Math.abs(at.kx / source.scale - 1) < 0.0005;
         if (!still)
             return [0, 0, 0, 0];
         const ends = (start, length, k) => {
@@ -953,6 +1055,15 @@ export const LiveGlassEffect = GObject.registerClass({
         const box = sourceBox(actor, source, this._layer.room, Math.max(Math.ceil(sigma * BLUR_REACH), pad), 2 ** align);
         if (box.ax2 <= box.ax1 || box.ay2 <= box.ay1)
             return null;
+        // Only the finish moved (the pointer's glow, the dock's stretch): the last
+        // copy still holds, for as long as a partial redraw's would.
+        const finishOnly = this._layer.finishOnly;
+        this._layer.finishOnly = false;
+        if (finishOnly && this._captured && sameBox(box, this._drawn) &&
+            GLib.get_monotonic_time() - this._layer.lastCopy < PARTIAL_COPY_MS * 1000) {
+            this._layer.queueFullRedraw();
+            return this._drawn;
+        }
         this._ensure(fb.get_context(), box.width, box.height, passes, deep);
         this._sampling(passes, blend);
         this._bindLevels(half, deep);
@@ -1048,6 +1159,9 @@ class SuperGGlassLayer extends St.Widget {
         this.room = {...NO_ROOM};
         this.stretch = {...NO_ROOM};
         this.active = true;
+        this.glow = {x: 0, y: 0, amount: 0};
+        this.pressable = false;
+        this.finishOnly = false;
         this._monitor = -1;
         this._stale = true;
 
@@ -1164,13 +1278,37 @@ class SuperGGlassLayer extends St.Widget {
             return;
         this.stretch = {...NO_ROOM, ...stretch};
         this._stale = true;
+        this.finishOnly = true;
         this._sync();
+    }
+
+    // The pointer's glow at (x, y) of the layer, 0-1.
+    setGlow(x, y, amount) {
+        if (this._gone)
+            return;
+        const dark = !amount && !this.glow.amount;
+        this.glow = {x, y, amount};
+        if (dark)
+            return;
+        this.finishOnly = true;
+        this.queue_redraw();
+    }
+
+    // The scene's light moved: work out this surface's share of it again.
+    relight() {
+        if (this._gone || !this._style.crystal)
+            return;
+        this._stale = true;
+        this.finishOnly = true;
+        if (this.mapped)
+            this.queue_redraw();
     }
 
     setStyle(style) {
         if (this._gone)
             return;
         this._style = style;
+        this.finishOnly = false;
         if (this._blur)
             this._blur.radius = style.blur;
         this._stale = true;
@@ -1318,6 +1456,8 @@ class SuperGGlassLayer extends St.Widget {
                 shadow: shadow ? liquidShadow(s.shadowStyle, small) : null,
                 vibrant: smooth(LIQ_SMALL, LIQ_BIG, small) * LIQ_SHADOW_VIBRANT,
             });
+            if (edged && s.crystal)
+                this.uniforms.sun = sunOn(monitor, x + w / 2, y + h / 2, s.light);
             if (s.control) {
                 Object.assign(this.uniforms, {shadow: shadow && s.shadowStyle !== 'none' ? CONTROL_SHADOW : null, vibrant: 0,
                     rimDepth: Math.min(CONTROL_RIM, small * CONTROL_RIM_SHARE), rimThrow: Math.min(CONTROL_THROW * small, CONTROL_THROW_MAX)});
@@ -1628,6 +1768,7 @@ export function glassStyle(c, settings) {
         crystal: isCrystal(settings),
         reflection: settings.get_double('glass-reflection'),
         depth: settings.get_double('glass-depth'),
+        light: settings.get_double('glass-light'),
         shadow: surfaceShadow(settings.get_string('shadow-style'), c.dark),
         shadowStyle: settings.get_string('shadow-style'),
         clarity: settings.get_double('glass-clarity'),

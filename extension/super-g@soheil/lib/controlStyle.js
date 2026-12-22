@@ -17,6 +17,10 @@ const DARK = {text: '#ffffff', dim: 'rgba(255,255,255,0.82)', faint: 'rgba(255,2
 const LIGHT = {text: '#1b1b1f', dim: 'rgba(0,0,0,0.66)', faint: 'rgba(0,0,0,0.5)', badge: 'rgba(0,0,0,0.11)',
     track: 'rgba(0,0,0,0.16)', wash: 'rgba(0,0,0,0.05)', press: 'rgba(0,0,0,0.1)', fill: '#1b1b1f', halo: 'none'};
 
+// Dark glass that glows under the pointer needs no fill for it, which stopped
+// half way across a control with a menu. On light glass a glow barely shows.
+const DARK_GLOW = {...DARK, hover: 'transparent', down: 'transparent'};
+
 const under = root => (sel, body) => `${sel.split(',').map(s => `${root} ${s.trim()}`).join(', ')} { ${body} }`;
 const states = (sel, ...names) => names.map(n => `${sel}:${n}`).join(', ');
 
@@ -34,9 +38,9 @@ function colours(root, c, on) {
         `background-color: transparent; color: ${c.text}; border: none; box-shadow: none;`),
         r('.quick-toggle-has-menu .quick-toggle-separator, .quick-toggle-has-menu:checked .quick-toggle-separator', 'background-color: transparent; width: 0;'),
         r([states('.quick-toggle', 'hover', 'checked:hover'), states('.quick-toggle-has-menu .quick-toggle-menu-button', 'hover', 'checked:hover'),
-            states(system, 'hover', 'checked:hover'), states('.quick-settings-system-item .button', 'hover'), '.quick-slider .icon-button:hover'].join(', '), `background-color: ${c.wash};`),
+            states(system, 'hover', 'checked:hover'), states('.quick-settings-system-item .button', 'hover'), '.quick-slider .icon-button:hover'].join(', '), `background-color: ${c.hover ?? c.wash};`),
         r([states('.quick-toggle', 'active', 'checked:active'), states('.quick-toggle-has-menu .quick-toggle-menu-button', 'active', 'checked:active'),
-            states(system, 'active')].join(', '), `background-color: ${c.press};`),
+            states(system, 'active')].join(', '), `background-color: ${c.down ?? c.press};`),
         r('.quick-toggle .quick-toggle-title, .quick-toggle:checked .quick-toggle-title', `color: ${c.text}; text-shadow: ${c.halo};`),
         r('.quick-toggle .quick-toggle-subtitle, .quick-toggle:checked .quick-toggle-subtitle', `color: ${c.dim}; text-shadow: ${c.halo};`),
         r('.quick-toggle .quick-toggle-icon', `background-color: ${c.badge}; color: ${c.text};`),
@@ -67,7 +71,8 @@ function colours(root, c, on) {
 const WIDTHS = {compact: 180, standard: 204};
 
 // glyph: the colour of a switched-on control's icon.
-export function controlCss({glyph = BLUE, width = 'compact'} = {}) {
+// glow: the glass itself answers the pointer.
+export function controlCss({glyph = BLUE, width = 'compact', glow = false} = {}) {
     const r = under(SCOPE);
     return `/* Super G Control Center */
 ${[
@@ -105,7 +110,7 @@ ${[
         r('.kiwi-notifications', `max-width: none; padding: 8px 10px ${10 - CARD_GAP}px;`),
         r('.kiwi-notifications .kiwi-header-label', 'font-size: 14px; font-weight: 600;'),
         r('.kiwi-notifications .message', `border-radius: 18px; margin: 0 0 ${CARD_GAP}px !important;`),
-        colours(SCOPE, DARK, {badge: '#ffffff', glyph}),
+        colours(SCOPE, glow ? DARK_GLOW : DARK, {badge: '#ffffff', glyph}),
         colours(`${SCOPE}.${LIGHT_ROOT}`, LIGHT, {badge: glyph, glyph: '#ffffff'}),
     ].join('\n')}
 `;

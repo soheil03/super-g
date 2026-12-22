@@ -6,11 +6,14 @@
 
 import Clutter from 'gi://Clutter';
 import Cogl from 'gi://Cogl';
+import Gio from 'gi://Gio';
 import GObject from 'gi://GObject';
 import Mtk from 'gi://Mtk';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {createRenderTarget} from '../vendor/blur/effects/blur/kawase_passes.js';
 import {GLSLEffect} from './glslEffect.js';
+import {wallpaperLight} from './sceneLight.js';
 import {blit, paintSource, trackPaintingView, untrackPaintingView} from './glass.js';
 
 const DECLARATIONS = `
@@ -27,9 +30,10 @@ uniform float band_lo;
 uniform float band_hi;
 uniform float glint;
 uniform float shadow;
+uniform float key_x;
+uniform float key_y;
 
 const vec3 G_LUMA = vec3(0.2126, 0.7152, 0.0722);
-const vec2 G_KEY = vec2(-0.5, -0.8660254);
 const float G_CHROMA = 1.1;
 const float G_STEP = 0.39269908;
 const int G_TAPS = 64;
@@ -71,7 +75,7 @@ float y = dot(b, G_LUMA);
 vec3 face = vec3(band_lo + (band_hi - band_lo) * y) + G_CHROMA * (b - y);
 
 // Light from above: the far wall gathers it, the near one turns away.
-float toward = dot(n, G_KEY);
+float toward = dot(n, vec2(key_x, key_y));
 face *= 1.0 - 0.34 * steep * max(toward, 0.0);
 face += (1.0 - face) * 0.3 * steep * max(-toward, 0.0);
 
@@ -84,7 +88,7 @@ cogl_color_out = vec4(clamp(face, 0.0, 1.0) * a, a + dark) * cogl_color_in.a;
 `;
 
 const UNIFORMS = ['texel_u', 'texel_v', 'back_u', 'back_v', 'back_ku', 'back_kv',
-    'bevel', 'throw_pt', 'frost', 'band_lo', 'band_hi', 'glint', 'shadow'];
+    'bevel', 'throw_pt', 'frost', 'band_lo', 'band_hi', 'glint', 'shadow', 'key_x', 'key_y'];
 
 const ClockGlassEffect = GObject.registerClass({
     GTypeName: 'SuperGClockGlassEffect',
@@ -169,6 +173,24 @@ const ClockGlassEffect = GObject.registerClass({
 const DARK_AT = 0.4;
 const BANDS = {light: {band_lo: 0.42, band_hi: 1.0, shadow: 0.34}, dark: {band_lo: 0.04, band_hi: 0.5, shadow: 0.14}};
 const FINISH = {crystal: {frost: 2, glint: 0.95}, liquid: {frost: 3, glint: 0.6}, frosted: {frost: 9, glint: 0.4}};
+// Light from the upper left, turned towards the wallpaper's own for crystal.
+const KEY = [-0.5, -0.8660254];
+const CLOCK_AT = 0.25;
+
+function clockKey(settings) {
+    const amount = settings.get_string('glass-style') === 'crystal' ? settings.get_double('glass-light') : 0;
+    const monitor = Main.layoutManager.primaryMonitor;
+    if (!amount || !monitor)
+        return KEY;
+    const dark = new Gio.Settings({schema_id: 'org.gnome.desktop.interface'}).get_string('color-scheme') === 'prefer-dark';
+    const fall = wallpaperLight(monitor, dark, monitor.x + monitor.width / 2, monitor.y + monitor.height * CLOCK_AT);
+    if (!fall)
+        return KEY;
+    const t = fall.sun * amount;
+    const x = KEY[0] + (fall.x - KEY[0]) * t, y = KEY[1] + (fall.y - KEY[1]) * t;
+    const length = Math.hypot(x, y);
+    return length > 0.001 ? [x / length, y / length] : KEY;
+}
 // Shares of the font size: the bevel, and how far it throws.
 const BEVEL = 0.055;
 const THROW = 0.2;
@@ -185,7 +207,8 @@ export class ClockGlass {
         if (glass) {
             trackPaintingView();
             this._effect = new ClockGlassEffect();
-            this._effect.setUniforms({bevel: size * BEVEL, throw_pt: size * THROW,
+            const [key_x, key_y] = clockKey(settings);
+            this._effect.setUniforms({key_x, key_y, bevel: size * BEVEL, throw_pt: size * THROW,
                 ...FINISH[settings.get_string('glass-style')] ?? FINISH.liquid});
             this._time.add_effect_with_name('super-g-clock-glass', this._effect);
         }

@@ -2,6 +2,21 @@
 
 Tested versions are in [docs/UPGRADING.md](docs/UPGRADING.md).
 
+## 1.24.0 - 2026-12-22
+
+### Added
+- Crystal glass is lit by the scene. Its edge turns towards the brightest part of the screen, wallpaper or window, is brighter on that side and takes a little of its colour. The lock screen's glass digits follow the wallpaper's light. An even screen keeps the edge it had. Settings → Appearance → Glass → Scene light.
+- Crystal answers the pointer: light gathers under it on the dock and on the quick settings controls (Glow under the pointer), and a control gives a little when pressed (Give when pressed).
+- Development: `tests/light.js`, `tools/probe-touch.js`, `tools/glass-shots.js`.
+
+### Changed
+- With the Adaptive tone, Crystal's calendar, menus, banners and dialogs turn light over something bright, together with quick settings. They always stayed dark, a grey-brown slab over a bright sky.
+- Gliding over the dock costs about a quarter less per frame: glass reuses its blur for up to 50 ms while only its finish moves. Other timings are level with 1.23.0.
+
+### Fixed
+- Fine detail behind Crystal no longer breaks up into sharp rings along its bevel.
+- The dock icons' shadows ended in a hard vertical line beside the first and last app.
+
 ## 1.23.0 - 2026-12-16
 
 ### Added

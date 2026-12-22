@@ -261,6 +261,19 @@
       <default>0.6</default>
       <summary>Crystal glass: how thick the glass looks, by the shading inside its edge</summary>
     </key>
+    <key name="glass-light" type="d">
+      <range min="0" max="1"/>
+      <default>0.6</default>
+      <summary>Crystal glass: how much its edge turns towards the brightest part of the screen and takes its colour</summary>
+    </key>
+    <key name="glass-glow" type="b">
+      <default>true</default>
+      <summary>Crystal glass: the dock and the quick settings controls light up under the pointer</summary>
+    </key>
+    <key name="glass-press" type="b">
+      <default>true</default>
+      <summary>Crystal glass: quick settings controls give a little when pressed</summary>
+    </key>
     <key name="glass-tone" type="s">
       <choices><choice value="adaptive"/><choice value="wallpaper"/><choice value="theme"/></choices>
       <default>'adaptive'</default>

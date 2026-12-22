@@ -11,6 +11,7 @@ import {QuickMenuToggle, QuickSlider, QuickToggle} from 'resource:///org/gnome/s
 
 import {Module} from '../lib/module.js';
 import {GlassLayer, VEIL_FEATHER} from '../lib/glass.js';
+import {GlassTouch} from '../lib/glassTouch.js';
 import {GAP, LIGHT_ROOT, ROOT, controlCss} from '../lib/controlStyle.js';
 import {LiveStylesheet} from '../lib/stylesheet.js';
 
@@ -95,7 +96,7 @@ export default class ControlModule extends Module {
             self.guard(() => self._prepare());
             return Object.getPrototypeOf(this).open.call(this, ...args);
         };
-        for (const key of ['control-center-accent', 'control-center-width', 'accent', 'palette'])
+        for (const key of ['control-center-accent', 'control-center-width', 'accent', 'palette', 'glass-style', 'glass-glow'])
             this.connect(this.settings, `changed::${key}`, () => this.later('sheet', 100, () => this._built && this._styleSheet()));
         // Ahead of the first click: dressing every control takes a while.
         this.later('build', BUILD_MS, () => this._prepare());
@@ -140,6 +141,7 @@ export default class ControlModule extends Module {
         const accent = this.settings.get_string('control-center-accent') === 'accent';
         // The light palette's accent: made to be read on white.
         this._sheet.set(controlCss({width: this.settings.get_string('control-center-width'),
+            glow: this.settings.get_boolean('glass-glow') && this.settings.get_string('glass-style') === 'crystal',
             ...accent ? {glyph: this._glass._palette(false).accent} : {}}));
     }
 
@@ -150,6 +152,7 @@ export default class ControlModule extends Module {
         this._built = true;
         // control → {glass, undo}
         this._pieces = new Map();
+        this._touch = new GlassTouch(this.settings);
         this._style = this._glass._style;
         this._handle = {layers: () => this._layers(), setStyle: style => this._setStyle(style)};
 
@@ -179,6 +182,7 @@ export default class ControlModule extends Module {
         this._glass?.setPieces(this._menu._boxPointer, null);
         for (const control of [...this._pieces.keys()])
             this._drop(control, true);
+        this._touch.destroy();
         this._veil.destroy();
         this._veil = null;
         this._menu.actor.remove_style_class_name(ROOT);
@@ -233,8 +237,25 @@ export default class ControlModule extends Module {
             icon.y_align = Clutter.ActorAlign.CENTER;
             undo.push(() => (icon.y_align = was));
         }
+        this._answer(control, toggle, glass, undo);
         const sheet = control.menu ? this._dressMenu(control.menu, undo) : null;
         return {glass, sheet, undo};
+    }
+
+    // What can be clicked glows under the pointer and gives when pressed.
+    _answer(control, toggle, glass, undo) {
+        if (control instanceof QuickSlider) {
+            const {track_hover: was} = control;
+            control.track_hover = true;
+            undo.push(() => (control.track_hover = was));
+            this._touch.watch(glass, {hover: [control]});
+        } else if (toggle instanceof St.Button) {
+            const hover = [toggle, control._menuButton].filter(Boolean);
+            this._touch.watch(glass, {hover, button: toggle, flex: [control, glass]});
+        } else {
+            return;
+        }
+        undo.push(() => this._touch.unwatch(glass));
     }
 
     // A control's submenu is a piece too, GNOME's gap below the control.

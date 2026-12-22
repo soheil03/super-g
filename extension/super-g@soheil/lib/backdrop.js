@@ -41,8 +41,10 @@ export function warmBackdrop(darkApps) {
     wallpaperPixbuf(darkApps);
 }
 
-// Gamma-space luma of the wallpaper at a point of the monitor, as GNOME's
-// default 'zoom' shows it: scaled to cover, centred.
+const lumaOf = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+
+// The wallpaper's colour (0..1) at a point of the monitor, as GNOME's default
+// 'zoom' shows it: scaled to cover, centred.
 function wallpaperAt(pb, px, monitor, x, y) {
     const scale = Math.max(monitor.width / pb.width, monitor.height / pb.height);
     const ix = Math.floor((x - monitor.x - (monitor.width - pb.width * scale) / 2) / scale);
@@ -50,7 +52,7 @@ function wallpaperAt(pb, px, monitor, x, y) {
     const cx = Math.min(Math.max(ix, 0), pb.width - 1);
     const cy = Math.min(Math.max(iy, 0), pb.height - 1);
     const o = cy * pb.rowstride + cx * pb.n_channels;
-    return (0.2126 * px[o] + 0.7152 * px[o + 1] + 0.0722 * px[o + 2]) / 255;
+    return [px[o] / 255, px[o + 1] / 255, px[o + 2] / 255];
 }
 
 function coveringWindows() {
@@ -62,6 +64,21 @@ function coveringWindows() {
         .filter(w => w && !w.minimized && w.showing_on_its_workspace() && WINDOW_TYPES.includes(w.window_type) &&
             (w.is_on_all_workspaces() || w.get_workspace() === workspace))
         .map(w => w.get_frame_rect());
+}
+
+// What a monitor shows, as rows of cells [r, g, b] (0..1): the wallpaper, and
+// each window as one flat colour. windows: false for the wallpaper alone.
+export function sceneCells(monitor, darkApps, cols, rows, {windows: withWindows = true} = {}) {
+    const pb = wallpaperPixbuf(darkApps);
+    const px = pb?.get_pixels();
+    const windows = withWindows ? coveringWindows() : [];
+    const app = Array(3).fill(darkApps ? WINDOW_LUMA.dark : WINDOW_LUMA.light);
+    return Array.from({length: cols * rows}, (_, i) => {
+        const x = monitor.x + (i % cols + 0.5) * monitor.width / cols;
+        const y = monitor.y + (Math.floor(i / cols) + 0.5) * monitor.height / rows;
+        const covered = windows.some(r => x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height);
+        return covered || !pb ? app : wallpaperAt(pb, px, monitor, x, y);
+    });
 }
 
 // Average gamma-space luma (0..1) behind a stage rectangle {x, y, width, height}.
@@ -80,7 +97,7 @@ export function backdropLuma(rect, darkApps) {
             const x = rect.x + (i + 0.5) * rect.width / GRID;
             const y = rect.y + (j + 0.5) * rect.height / GRID;
             const covered = windows.some(r => x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height);
-            sum += covered || !pb ? appLuma : wallpaperAt(pb, px, monitor, x, y) * wallDim;
+            sum += covered || !pb ? appLuma : lumaOf(wallpaperAt(pb, px, monitor, x, y)) * wallDim;
         }
     }
     return sum / (GRID * GRID);

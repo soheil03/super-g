@@ -329,6 +329,9 @@ export default class SuperGPrefs extends ExtensionPreferences {
                 ...forStyle(s, ['crystal'], [
                     sliderRow(s, 'glass-reflection', 'Reflections', ['None', 'Strong']),
                     sliderRow(s, 'glass-depth', 'Depth', ['Flat', 'Thick']),
+                    sliderRow(s, 'glass-light', 'Scene light', ['Off', 'Strong']),
+                    switchRow(s, 'glass-glow', 'Glow under the pointer', 'On the dock and the quick settings controls'),
+                    switchRow(s, 'glass-press', 'Give when pressed', 'Quick settings controls shrink a little under a click'),
                 ]),
                 switchRow(s, 'module-control', 'Floating quick settings', 'Each control its own piece of glass, after the macOS Control Center'),
                 comboRow(s, 'control-center-width', 'Quick settings width', [['compact', 'Compact'], ['standard', 'Standard']]),

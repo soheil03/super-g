@@ -160,6 +160,18 @@ with light text. Dark panels in light mode are not Apple's (macOS 27 panels
 follow the appearance); over a white window dark glass can only be mid-grey
 (about 0.49), which still holds white text at about 4:1.
 
+## Where crystal leaves Apple's model
+
+- **The light moves.** Apple's highlights keep fixed angles on macOS. Crystal's
+  edge leans up to 35 degrees towards the brightest part of the screen and takes
+  up to 35% of its colour (`lib/sceneLight.js`), scaled by `glass-light`. At 0,
+  or on an even screen, it is the edge measured on macOS 27.
+- **Bevel taps are spread** by how much the bevel squeezes, because ours starts
+  from a sharper copy than Apple's quarter-resolution one.
+- **No colour fringe**, on purpose: Apple's glass has none ("No colour split").
+- **Adaptive panels.** Large glass on macOS keeps its tone. Under the Adaptive
+  setting ours turns light over a bright backdrop, all panels by one rule.
+
 ## Where ours differed (1.14.1)
 
 1.15.0 rebuilt the liquid path on this model and closes these gaps; the list

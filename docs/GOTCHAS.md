@@ -156,3 +156,11 @@
 - Lock screen shots in a sandbox are black once the idle lightbox fades in: `tests/lockscreen.js` calls `lightOff()`. Wait for the extension's `_queue` before and after locking. The prompt there runs the real PAM stack, face sign-in (camera) included.
 - A sandbox that quits while locked logs `incorrect pop` from GNOME's own `popModal`.
 - Glyphs have no distance field: `lib/clockGlass.js` finds the bevel by averaging the mask. Rings of taps band; a sunflower doesn't.
+- Sandbox controls are real: quick settings' Wi-Fi, Bluetooth, power mode and Tether reach the machine's own services over the system bus. A test that pressed Wi-Fi took the real network down. Press only what lives in dconf (Dark Style). A press released outside an St.Button still counts as a click on GNOME 51.
+- An open menu's grab keeps `motion-event` from the stage: connect it on the actors themselves (`lib/glassTouch.js`).
+- `GlassLayer.finishOnly` marks a redraw where only the finish moved (glow, dock stretch, light): it reuses the last copy for up to `PARTIAL_COPY_MS`. Set it for anything else and the glass shows a stale backdrop.
+- The bevel squeezes what it shows without limit at the edge, so one tap per pixel aliases into rings. Crystal spreads its taps along the normal by the local squeeze (`across_px`).
+- Glass normals come from `boxSlope`, the field's own gradient. Differences of `roundedBox` cost up to eight calls a pixel for the same picture.
+- Crystal's dark band stops at 0.42, so the adaptive tone judges its panels as the Control Center (`asControl` in `_tone`): by their own face they would never turn light.
+- The dock's viewport clips at its first and last icon and cuts their shadows off: `clip_to_view` stays off while the row doesn't scroll (`DockMagnifier._openView`).
+- Frosted glass's grain moves with any change to the shader's code (`sin` hash), up to 3 levels. Compare averages, not pixels.

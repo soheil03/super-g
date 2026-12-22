@@ -1,5 +1,9 @@
 # Crystal glass, the last five steps
 
+Status, 2026-12-22: steps 0 to 2 shipped together in 1.24.0 (no glow on the
+top bar islands). Step 3 is dropped, as Apple's glass has no colour fringe.
+Steps 4 (lock screen surfaces) and 5 (merging pieces) are open.
+
 Goal: crystal glass that behaves like one material in one lit scene. It catches
 the scene's light, answers the pointer, and covers the lock screen, with no
 surface slower than today.
